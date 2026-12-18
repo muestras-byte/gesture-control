@@ -63,7 +63,7 @@ def test_rotate_right_raises_left_lowers():
     right, t = run(eng, lambda t: pose("pinch", rotation_deg=min(60.0, max(0.0, (t - 200) * 0.12))), 1200)
     steps = [e.value for e in right if e.gesture_id == "knob_rotate"]
     assert steps and all(v > 0 for v in steps)
-    assert sum(steps) == pytest.approx((60 - 15) // 8, abs=1)
+    assert sum(steps) == pytest.approx((60 - 15) // eng.knob.p.tick_deg, abs=1)
     assert "pinch" not in [e.gesture_id for e in right]   # no hubo clic
 
     run(eng, lambda t: None, 300, t)

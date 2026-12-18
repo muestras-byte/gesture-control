@@ -1,10 +1,12 @@
-"""Gesture Control - punto de entrada (Sprint 1: visor de seguimiento de mano).
+"""Gesture Control - punto de entrada.
 
 Uso:
-    python main.py                  # abre el visor de desarrollo
-    python main.py --camera 1       # preselecciona otra cámara
+    python main.py                  # abre la aplicación (panel + bandeja del sistema)
+    python main.py --minimized      # abre directamente en la bandeja (cámara apagada)
+    python main.py --camera 1       # usa otra cámara en esta ejecución
     python main.py --list-cameras   # lista cámaras disponibles y sale
     python main.py --check          # verifica modelo y cámaras sin abrir la interfaz
+    python main.py --viewer         # visor de desarrollo de los sprints 1-3
 """
 
 from __future__ import annotations
@@ -24,12 +26,12 @@ except ImportError as exc:  # dependencias sin instalar o instalación incomplet
     )
 
 from app.application import setup_logging
-from app.settings import Settings
+from app.settings import load_settings
 from perception.camera_manager import list_cameras
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Gesture Control (Sprint 1)")
+    parser = argparse.ArgumentParser(description="Gesture Control")
     parser.add_argument("--camera", type=int, default=None, help="índice de cámara")
     parser.add_argument("--list-cameras", action="store_true", help="listar cámaras y salir")
     parser.add_argument("--check", action="store_true", help="verificar entorno y salir")
@@ -37,10 +39,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--debug", action="store_true", help="registro detallado")
     parser.add_argument("--log-scores", action="store_true",
                         help="guardar puntuaciones de gestos por fotograma en data/diagnostics")
+    parser.add_argument("--minimized", action="store_true", help="abrir en la bandeja del sistema")
+    parser.add_argument("--viewer", action="store_true", help="visor de desarrollo (sprints 1-3)")
     args = parser.parse_args(argv)
 
     setup_logging(logging.DEBUG if args.debug else logging.INFO)
-    settings = Settings()
+    settings = load_settings()
     if args.camera is not None:
         settings.camera.index = args.camera
     if args.no_mirror:
@@ -48,11 +52,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.log_scores:
         import time
 
-        from app.settings import PROJECT_ROOT
+        from app.settings import PROJECT_ROOT, user_data_dir
 
         stamp = time.strftime("%Y%m%d-%H%M%S")
-        settings.diagnostics_path = PROJECT_ROOT / "data" / "diagnostics" / f"scores_{stamp}.jsonl"
-        print(f"Diagnóstico activado: {settings.diagnostics_path}")
+        base = user_data_dir() if getattr(sys, "frozen", False) else PROJECT_ROOT / "data"
+        settings.diagnostics_path = base / "diagnostics" / f"scores_{stamp}.jsonl"
+        if sys.stdout is not None:
+            print(f"Diagnóstico activado: {settings.diagnostics_path}")
 
     if args.list_cameras or args.check:
         cams = list_cameras(settings.camera.max_probe_index)
@@ -69,9 +75,20 @@ def main(argv: list[str] | None = None) -> int:
                 print("Modelo cargado correctamente.")
         return 0 if (cams and model_ok) else 1
 
-    from ui.debug_viewer import run_viewer
+    if args.viewer:
+        from ui.debug_viewer import run_viewer
 
-    return run_viewer(settings)
+        return run_viewer(settings)
+
+    from ui.main_window import run_app
+
+    def hook(ctrl) -> None:
+        if settings.diagnostics_path is not None:
+            from app.diagnostics import ScoreLogger
+
+            ctrl.score_logger = ScoreLogger(settings.diagnostics_path)
+
+    return run_app(settings, minimized=args.minimized, controller_hook=hook)
 
 
 if __name__ == "__main__":

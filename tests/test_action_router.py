@@ -264,6 +264,36 @@ def test_brightness_knob_in_productivity(setup):
     assert br.level == pytest.approx(56)
 
 
+def test_scroll_knob(setup):
+    router, inp, *_ = setup
+    router.profiles.set_mapping("knob_rotate", "scroll_knob", {"amount": 3})
+    armed(router)
+    router.on_event(ev("knob_rotate", "continuous", +2))   # derecha: baja la página
+    router.on_event(ev("knob_rotate", "continuous", -1))
+    assert inp.calls == [("scroll", -720), ("scroll", 360)]
+
+
+def test_knob_and_discrete_actions_are_not_mixed(setup):
+    router, inp, vol, *_ = setup
+    router.profiles.set_mapping("knob_rotate", "next_tab")
+    router.profiles.set_mapping("thumb_up", "volume_knob")
+    armed(router)
+    router.on_event(ev("knob_rotate", "continuous", +1))
+    router.on_event(ev("thumb_up"))
+    assert inp.calls == [] and vol.level == 0.5
+    assert statuses(router)[-2:] == ["failed", "failed"]
+
+
+def test_every_shipped_mapping_matches_gesture_kind():
+    reg = default_registry()
+    cfg = load_gesture_config(user_path=Path("/no/existe"))
+    for path in PROFILES.glob("*.json"):
+        for gesture, m in json.loads(path.read_text(encoding="utf-8"))["mappings"].items():
+            action = reg.get(m["action"])
+            if m["action"] != "none":
+                assert action.continuous == (cfg.gestures[gesture].type == "continuous"), (path.name, gesture)
+
+
 def test_hotkey_validation_blocks_unsafe_keys():
     assert validate_keys(["CTRL", "c"]) == ("ctrl", "c")
     for bad in (["ctrl", "powershell"], [], ["a"] * 5, "ctrl+c"):

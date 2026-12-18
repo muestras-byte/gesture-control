@@ -58,7 +58,7 @@ def test_held_gesture_fires_exactly_once():
     assert ids(events) == ["fist"]
     e = events[0]
     assert e.kind == "static" and e.hand == "right"
-    assert 290 <= e.duration_ms <= 400   # stability_ms = 300
+    assert 190 <= e.duration_ms <= 300   # stability_ms = 200
     assert e.confidence >= 0.6
 
 
@@ -139,7 +139,7 @@ def test_single_pinch_is_delayed_until_double_window_expires():
 
 def test_double_pinch():
     sim = Sim(config(index_pointing={"enabled": False}))
-    events = sim.run(pinch_pattern((0, 250), (450, 700)), 1500)
+    events = sim.run(pinch_pattern((0, 200), (380, 560)), 1500)
     assert ids(events) == ["double_pinch"]
     assert events[0].kind == "dynamic"
 

@@ -18,7 +18,7 @@ import numpy as np
 from perception.camera_manager import CameraManager
 from perception.landmark_processor import (
     HandLandmarks,
-    LandmarkSmoother,
+    OneEuroSmoother,
     TrackingMonitor,
     TrackingStatus,
 )
@@ -92,7 +92,8 @@ class FrameProcessor:
         on_result: Optional[Callable[[FrameResult], None]] = None,
         on_error: Optional[Callable[[str], None]] = None,
         mirror: bool = True,
-        smoothing: float = 0.5,
+        filter_min_cutoff: float = 1.5,
+        filter_beta: float = 8.0,
         lost_timeout_ms: int = 500,
         perf_log_interval_s: float = 5.0,
         clock: Callable[[], float] = time.monotonic,
@@ -102,7 +103,7 @@ class FrameProcessor:
         self.on_result = on_result
         self.on_error = on_error
         self.mirror = mirror
-        self.smoother = LandmarkSmoother(smoothing)
+        self.smoother = OneEuroSmoother(filter_min_cutoff, filter_beta)
         self.monitor = TrackingMonitor(lost_timeout_ms=lost_timeout_ms)
         self.meter = PerformanceMeter()
         self.stats = SessionStats()
@@ -157,7 +158,7 @@ class FrameProcessor:
             image = np.ascontiguousarray(image[:, ::-1])
         now_ms = t0 * 1000.0
         hands = self.tracker.process(image, int(now_ms))
-        smoothed = [self.smoother.update(hands[0])] + hands[1:] if hands else []
+        smoothed = [self.smoother.update(hands[0], t0)] + hands[1:] if hands else []
         if not hands:
             self.smoother.reset()
         status = self.monitor.update(bool(hands), now_ms)

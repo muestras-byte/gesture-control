@@ -103,3 +103,38 @@ def test_connections_match_mediapipe():
     mp_set = {(c.start, c.end) for c in vision.HandLandmarksConnections.HAND_CONNECTIONS}
     assert set(HAND_CONNECTIONS) == mp_set
     assert all(0 <= i < NUM_LANDMARKS for c in HAND_CONNECTIONS for i in c)
+
+
+def test_one_euro_reduces_jitter_at_rest_and_follows_motion():
+    from perception.landmark_processor import OneEuroSmoother
+
+    rng = np.random.default_rng(1)
+    f = OneEuroSmoother()
+    base = make_hand().points
+    out = []
+    for i in range(60):  # mano quieta con ruido
+        noisy = base + rng.normal(0, 0.003, base.shape).astype(np.float32)
+        out.append(f.update(HandLandmarks(points=noisy, handedness="Right"), i / 30).points)
+    raw_jitter = 0.003
+    assert np.std(np.array(out[20:])[:, 0, 0]) < raw_jitter * 0.6
+
+    # Movimiento rápido: el retraso debe ser pequeño (<25 % del recorrido por fotograma x 3).
+    f = OneEuroSmoother()
+    lag = []
+    for i in range(30):
+        x = 0.3 + 0.02 * i
+        h = make_hand(offset=x - 0.5)
+        sm = f.update(h, i / 30)
+        lag.append(abs(sm.points[0, 0] - h.points[0, 0]))
+    assert max(lag[10:]) < 0.02 * 3
+
+
+def test_one_euro_resets_on_gap_or_hand_change():
+    from perception.landmark_processor import OneEuroSmoother
+
+    f = OneEuroSmoother()
+    f.update(make_hand(), 0.0)
+    jumped = f.update(make_hand(offset=0.2), 1.0)  # >0.5 s sin datos: no arrastra
+    assert np.allclose(jumped.points, make_hand(offset=0.2).points)
+    other = f.update(make_hand(offset=0.0, handedness="Left"), 1.03)
+    assert np.allclose(other.points, make_hand(offset=0.0).points)

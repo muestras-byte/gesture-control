@@ -57,6 +57,8 @@ class BaseAction(ABC):
     category: str = "general"
     # Las acciones de control (armar/desarmar) no requieren estar armado.
     requires_arming: bool = True
+    # Las acciones continuas reciben pasos de giro (perilla) en params["value"].
+    continuous: bool = False
     default_params: dict[str, Any] = {}
 
     def params(self, overrides: Optional[dict] = None) -> dict[str, Any]:
@@ -100,7 +102,7 @@ _ALLOWED_KEYS = (
        "tab", "enter", "esc", "space", "backspace", "delete", "insert",
        "home", "end", "pageup", "pagedown", "up", "down", "left", "right",
        "volumeup", "volumedown", "volumemute", "playpause", "nexttrack",
-       "prevtrack", "stop", "printscreen",
+       "prevtrack", "stop", "printscreen", "add", "subtract",
        "+", "-", ",", ".", "/", ";", "[", "]"}
 )
 

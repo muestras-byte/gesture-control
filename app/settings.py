@@ -1,7 +1,7 @@
-"""Configuración del Sprint 1.
+"""Configuración de la aplicación.
 
-Valores por defecto en código; en sprints posteriores se cargarán desde
-config/default_settings.json y desde el perfil del usuario.
+Valores por defecto en código; lo que el usuario cambia desde la interfaz se
+guarda en %LOCALAPPDATA%\\GestureControl\\settings.json (load_settings/save_settings).
 """
 
 from __future__ import annotations
@@ -49,6 +49,8 @@ class CameraSettings:
     max_probe_index: int = 5
     # Lecturas fallidas seguidas antes de considerar la cámara perdida.
     max_consecutive_failures: int = 30
+    # MJPG permite 30 FPS reales en la mayoría de webcams USB ("" = formato de la cámara).
+    fourcc: str = "MJPG"
 
 
 @dataclass
@@ -58,8 +60,9 @@ class TrackingSettings:
     min_detection_confidence: float = 0.5
     min_presence_confidence: float = 0.5
     min_tracking_confidence: float = 0.5
-    # Suavizado exponencial de landmarks (0 = sin suavizado, 1 = congelado).
-    smoothing: float = 0.5
+    # Filtro One Euro: corte en reposo (Hz) y respuesta a la velocidad.
+    filter_min_cutoff: float = 1.5
+    filter_beta: float = 8.0
     # Tiempo sin mano antes de pasar de LOST a NO_HAND.
     lost_timeout_ms: int = 500
     # Espejar la imagen (vista tipo selfie). La lateralidad se corrige en consecuencia.
@@ -67,9 +70,23 @@ class TrackingSettings:
 
 
 @dataclass
+class AppBehavior:
+    # Exigir armar el control (palma abierta) antes de ejecutar acciones.
+    require_arming: bool = True
+    arm_timeout_s: float = 15.0
+    # Cerrar la ventana la oculta en la bandeja en lugar de salir.
+    minimize_to_tray: bool = True
+    # Abrir directamente en la bandeja (la cámara nunca arranca sola).
+    start_minimized: bool = False
+    start_with_windows: bool = False
+    tray_notice_shown: bool = False
+
+
+@dataclass
 class Settings:
     camera: CameraSettings = field(default_factory=CameraSettings)
     tracking: TrackingSettings = field(default_factory=TrackingSettings)
+    app: AppBehavior = field(default_factory=AppBehavior)
     # Cada cuántos segundos escribir una línea de rendimiento en el log.
     perf_log_interval_s: float = 5.0
     # Si se define, se registran las puntuaciones de gestos de cada fotograma.
@@ -168,3 +185,103 @@ def load_gesture_config(path: Path | None = None, user_path: Path | None = None)
                 user_file, exc,
             )
     return parse_gesture_config(data)
+
+
+
+# ------------------------------------------------------- persistencia (Sprint 4)
+def user_settings_path() -> Path:
+    return user_data_dir() / "settings.json"
+
+
+# Campos que el usuario puede cambiar desde la interfaz.
+_PERSISTED = {
+    "camera": ("index", "width", "height", "fourcc"),
+    "tracking": ("mirror", "filter_min_cutoff", "filter_beta", "min_detection_confidence",
+                 "min_tracking_confidence"),
+    "app": ("require_arming", "arm_timeout_s", "minimize_to_tray", "start_minimized",
+            "start_with_windows", "tray_notice_shown"),
+}
+
+
+def _read_json(path: Path) -> dict:
+    import json
+
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def load_settings(path: Path | None = None) -> Settings:
+    """Valores por defecto + lo guardado por el usuario. Ignora valores inválidos."""
+    settings = Settings()
+    data = _read_json(path or user_settings_path())
+    for section, keys in _PERSISTED.items():
+        target = getattr(settings, section)
+        saved = data.get(section, {})
+        if not isinstance(saved, dict):
+            continue
+        for key in keys:
+            if key in saved:
+                current = getattr(target, key)
+                value = saved[key]
+                try:
+                    if isinstance(current, bool):
+                        value = bool(value)
+                    elif isinstance(current, int):
+                        value = int(value)
+                    elif isinstance(current, float):
+                        value = float(value)
+                    elif isinstance(current, str):
+                        value = str(value)
+                except (TypeError, ValueError):
+                    continue
+                setattr(target, key, value)
+    return settings
+
+
+def save_settings(settings: Settings, path: Path | None = None) -> None:
+    """Guarda los campos editables sin borrar otras claves (p. ej. active_profile)."""
+    import json
+
+    path = path or user_settings_path()
+    data = _read_json(path)
+    for section, keys in _PERSISTED.items():
+        src = getattr(settings, section)
+        data[section] = {k: getattr(src, k) for k in keys}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(path)
+
+
+def save_gesture_config(config: GestureConfig, user_path: Path | None = None) -> Path:
+    """Guarda la configuración de todos los gestos en la copia del usuario."""
+    import json
+
+    path = user_path or user_gesture_definitions_path()
+    data = {
+        "gestures": {
+            gid: {
+                "enabled": g.enabled,
+                "min_confidence": round(g.min_confidence, 3),
+                "stability_ms": g.stability_ms,
+                "cooldown_ms": g.cooldown_ms,
+            }
+            for gid, g in config.gestures.items()
+        }
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(path)
+    return path
+
+
+def reset_gesture_config(user_path: Path | None = None) -> GestureConfig:
+    path = user_path or user_gesture_definitions_path()
+    if path.is_file():
+        path.unlink()
+    return load_gesture_config(user_path=path)

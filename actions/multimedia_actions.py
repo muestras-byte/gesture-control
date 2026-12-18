@@ -106,6 +106,7 @@ class VolumeKnobAction(BaseAction):
     action_id = "volume_knob"
     name = "Perilla de volumen"
     category = "multimedia"
+    continuous = True
     default_params = {"step": 2}
 
     def execute(self, ctx, params):
@@ -122,6 +123,7 @@ class BrightnessKnobAction(BaseAction):
     action_id = "brightness_knob"
     name = "Perilla de brillo"
     category = "multimedia"
+    continuous = True
     default_params = {"step": 3}
 
     def execute(self, ctx, params):
@@ -142,4 +144,5 @@ def multimedia_actions() -> list[BaseAction]:
         HotkeyAction("play_pause", "Reproducir / pausar", ("playpause",), "multimedia"),
         HotkeyAction("next_track", "Pista siguiente", ("nexttrack",), "multimedia"),
         HotkeyAction("prev_track", "Pista anterior", ("prevtrack",), "multimedia"),
+        HotkeyAction("media_stop", "Detener reproducción", ("stop",), "multimedia"),
     ]

@@ -6,9 +6,9 @@
     "grace_ms": 120,
     "release_ms": 150,
     "global_cooldown_ms": 300,
-    "double_pinch_window_ms": 700,
+    "double_pinch_window_ms": 450,
     "knob_deadband_deg": 15,
-    "knob_tick_deg": 8
+    "knob_tick_deg": 6
   },
   "dynamic": {
     "swipe_min_distance": 0.25,
@@ -23,15 +23,15 @@
     "wave_min_open": 0.5
   },
   "gestures": {
-    "open_palm":      {"name": "Palma abierta",          "type": "static",  "enabled": true, "min_confidence": 0.6, "stability_ms": 300, "cooldown_ms": 600},
-    "fist":           {"name": "Puño cerrado",           "type": "static",  "enabled": true, "min_confidence": 0.6, "stability_ms": 300, "cooldown_ms": 600},
+    "open_palm":      {"name": "Palma abierta",          "type": "static",  "enabled": true, "min_confidence": 0.6, "stability_ms": 200, "cooldown_ms": 600},
+    "fist":           {"name": "Puño cerrado",           "type": "static",  "enabled": true, "min_confidence": 0.6, "stability_ms": 200, "cooldown_ms": 600},
     "pinch":          {"name": "Pellizco",               "type": "static",  "enabled": true, "min_confidence": 0.6, "stability_ms": 120, "cooldown_ms": 400},
     "double_pinch":   {"name": "Doble pellizco",         "type": "sequence","enabled": true, "min_confidence": 0.6, "stability_ms": 0,   "cooldown_ms": 800},
-    "two_fingers":    {"name": "Dos dedos extendidos",   "type": "static",  "enabled": true, "min_confidence": 0.6, "stability_ms": 300, "cooldown_ms": 600},
-    "thumb_up":       {"name": "Pulgar arriba",          "type": "static",  "enabled": true, "min_confidence": 0.6, "stability_ms": 300, "cooldown_ms": 600},
-    "thumb_down":     {"name": "Pulgar abajo",           "type": "static",  "enabled": true, "min_confidence": 0.6, "stability_ms": 300, "cooldown_ms": 600},
-    "index_pointing": {"name": "Índice extendido",       "type": "static",  "enabled": true, "min_confidence": 0.6, "stability_ms": 300, "cooldown_ms": 600},
-    "ok_sign":        {"name": "OK (aro pulgar-índice)", "type": "static",  "enabled": true, "min_confidence": 0.6, "stability_ms": 300, "cooldown_ms": 600},
+    "two_fingers":    {"name": "Dos dedos extendidos",   "type": "static",  "enabled": true, "min_confidence": 0.6, "stability_ms": 200, "cooldown_ms": 600},
+    "thumb_up":       {"name": "Pulgar arriba",          "type": "static",  "enabled": true, "min_confidence": 0.6, "stability_ms": 200, "cooldown_ms": 600},
+    "thumb_down":     {"name": "Pulgar abajo",           "type": "static",  "enabled": true, "min_confidence": 0.6, "stability_ms": 200, "cooldown_ms": 600},
+    "index_pointing": {"name": "Índice extendido",       "type": "static",  "enabled": true, "min_confidence": 0.6, "stability_ms": 200, "cooldown_ms": 600},
+    "ok_sign":        {"name": "OK (aro pulgar-índice)", "type": "static",  "enabled": true, "min_confidence": 0.6, "stability_ms": 200, "cooldown_ms": 600},
     "swipe_left":     {"name": "Desplazamiento a la izquierda", "type": "dynamic", "enabled": true, "min_confidence": 0.6, "stability_ms": 0, "cooldown_ms": 600},
     "swipe_right":    {"name": "Desplazamiento a la derecha",   "type": "dynamic", "enabled": true, "min_confidence": 0.6, "stability_ms": 0, "cooldown_ms": 600},
     "move_up":        {"name": "Movimiento hacia arriba",       "type": "dynamic", "enabled": true, "min_confidence": 0.6, "stability_ms": 0, "cooldown_ms": 500},

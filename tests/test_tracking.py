@@ -99,9 +99,9 @@ def test_smoother_resets_after_hand_lost():
     proc = make_processor([True, False], clock)
     img = np.zeros((2, 2, 3), dtype=np.uint8)
     proc.process_frame(img, 1, clock())
-    assert proc.smoother._state is not None
+    assert proc.smoother._x is not None
     out = proc.process_frame(img, 2, clock())
-    assert out.hands == [] and proc.smoother._state is None
+    assert out.hands == [] and proc.smoother._x is None
 
 
 # ------------------------------------------------------------ hilo real

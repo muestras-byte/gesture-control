@@ -217,3 +217,58 @@ class TrackingMonitor:
         self.last_seen_ms = None
         self.tracking_since_ms = None
         self._was_lost = False
+
+
+class OneEuroSmoother:
+    """Filtro One Euro (Casiez et al., 2012) aplicado a los 21 landmarks.
+
+    Adaptativo: con la mano quieta filtra fuerte (sin temblor) y con la mano en
+    movimiento sube la frecuencia de corte (casi sin retraso). Más fluido que
+    un promedio exponencial fijo.
+
+    min_cutoff: Hz de corte en reposo (menor = más estable, más retraso).
+    beta: cuánto aumenta el corte con la velocidad (mayor = menos retraso).
+    """
+
+    def __init__(self, min_cutoff: float = 1.5, beta: float = 8.0, d_cutoff: float = 1.0) -> None:
+        if min_cutoff <= 0 or d_cutoff <= 0 or beta < 0:
+            raise ValueError("Parámetros del filtro inválidos")
+        self.min_cutoff = min_cutoff
+        self.beta = beta
+        self.d_cutoff = d_cutoff
+        self.reset()
+
+    def reset(self) -> None:
+        self._x: Optional[np.ndarray] = None
+        self._dx: Optional[np.ndarray] = None
+        self._t: Optional[float] = None
+        self._handedness: Optional[str] = None
+
+    @staticmethod
+    def _alpha(cutoff: np.ndarray | float, dt: float) -> np.ndarray | float:
+        tau = 1.0 / (2.0 * np.pi * cutoff)
+        return 1.0 / (1.0 + tau / dt)
+
+    def update(self, hand: HandLandmarks, t: float) -> HandLandmarks:
+        x = hand.points.astype(np.float64)
+        if (self._x is None or self._t is None or hand.handedness != self._handedness
+                or t <= self._t or t - self._t > 0.5):
+            self._x, self._dx, self._t = x.copy(), np.zeros_like(x), t
+            self._handedness = hand.handedness
+            return hand
+        dt = t - self._t
+        dx = (x - self._x) / dt
+        a_d = self._alpha(self.d_cutoff, dt)
+        self._dx = a_d * dx + (1.0 - a_d) * self._dx
+        # Velocidad por landmark (norma de x, y) para que todo el punto use el mismo corte.
+        speed = np.linalg.norm(self._dx[:, :2], axis=1, keepdims=True)
+        cutoff = self.min_cutoff + self.beta * speed
+        a = self._alpha(cutoff, dt)
+        self._x = a * x + (1.0 - a) * self._x
+        self._t = t
+        return HandLandmarks(
+            points=self._x.astype(np.float32),
+            handedness=hand.handedness,
+            handedness_score=hand.handedness_score,
+            world_points=hand.world_points,
+        )

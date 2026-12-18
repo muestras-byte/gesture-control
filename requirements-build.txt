@@ -1,0 +1,3 @@
+# Solo para crear el ejecutable de Windows (no se necesita para usar la app desde Python).
+-r requirements.txt
+pyinstaller==6.22.3

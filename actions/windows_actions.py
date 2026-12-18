@@ -74,12 +74,51 @@ class ScrollAction(BaseAction):
         return ActionResult(True, f"scroll {'arriba' if self.direction > 0 else 'abajo'} {amount}")
 
 
+class ScrollKnobAction(BaseAction):
+    """Perilla de scroll: girar a la derecha baja la página, a la izquierda la sube."""
+
+    action_id = "scroll_knob"
+    name = "Perilla de scroll"
+    category = "windows"
+    continuous = True
+    default_params = {"amount": 2}
+
+    def execute(self, ctx, params):
+        try:
+            ticks = int(params.get("value", 0))
+            amount = max(1, min(abs(int(params.get("amount", 2))), 20))
+        except (TypeError, ValueError) as exc:
+            raise ActionError("Parámetros de perilla inválidos") from exc
+        if ticks:
+            self._input(ctx).scroll(-ticks * amount * 120)
+        return ActionResult(True, f"scroll {ticks:+d}")
+
+
 def windows_actions() -> list[BaseAction]:
     return [
         ClickAction("left_click", "Clic izquierdo", 1),
         ClickAction("double_click", "Doble clic", 2),
         ScrollAction("scroll_up", "Scroll hacia arriba", +1),
         ScrollAction("scroll_down", "Scroll hacia abajo", -1),
+        ScrollKnobAction(),
         HotkeyAction("alt_tab", "Cambiar aplicación (Alt+Tab)", ("alt", "tab"), "windows"),
         HotkeyAction("show_desktop", "Mostrar escritorio (Win+D)", ("win", "d"), "windows"),
+        HotkeyAction("task_view", "Vista de tareas (Win+Tab)", ("win", "tab"), "windows"),
+        HotkeyAction("minimize_window", "Minimizar ventana (Win+Abajo)", ("win", "down"), "windows"),
+        HotkeyAction("maximize_window", "Maximizar ventana (Win+Arriba)", ("win", "up"), "windows"),
+        HotkeyAction("snap_left", "Ventana a la izquierda (Win+Izquierda)", ("win", "left"), "windows"),
+        HotkeyAction("snap_right", "Ventana a la derecha (Win+Derecha)", ("win", "right"), "windows"),
+        HotkeyAction("screenshot", "Recorte de pantalla (Win+Shift+S)", ("win", "shift", "s"), "windows"),
+        HotkeyAction("lock_screen", "Bloquear sesión (Win+L)", ("win", "l"), "windows"),
+        HotkeyAction("copy", "Copiar (Ctrl+C)", ("ctrl", "c"), "edición"),
+        HotkeyAction("paste", "Pegar (Ctrl+V)", ("ctrl", "v"), "edición"),
+        HotkeyAction("cut", "Cortar (Ctrl+X)", ("ctrl", "x"), "edición"),
+        HotkeyAction("undo", "Deshacer (Ctrl+Z)", ("ctrl", "z"), "edición"),
+        HotkeyAction("redo", "Rehacer (Ctrl+Y)", ("ctrl", "y"), "edición"),
+        HotkeyAction("select_all", "Seleccionar todo (Ctrl+A)", ("ctrl", "a"), "edición"),
+        HotkeyAction("save", "Guardar (Ctrl+S)", ("ctrl", "s"), "edición"),
+        HotkeyAction("enter", "Enter", ("enter",), "edición"),
+        HotkeyAction("escape", "Escape", ("esc",), "edición"),
+        HotkeyAction("page_up", "Página arriba", ("pageup",), "edición"),
+        HotkeyAction("page_down", "Página abajo", ("pagedown",), "edición"),
     ]

@@ -17,6 +17,7 @@ logs/*
 build/
 dist/
 *.spec
+!gesture_control.spec
 
 # IDE
 .vscode/

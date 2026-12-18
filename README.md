@@ -1,10 +1,13 @@
 # Gesture Control
 
-Aplicación de escritorio para Windows que permitirá controlar el computador con
+Aplicación de escritorio para Windows que permite controlar el computador con
 gestos de la mano detectados por una webcam convencional. Todo el procesamiento
 es local: sin nube, sin cuentas y sin APIs externas.
 
-**Estado actual: Sprint 3, control de Windows.**
+**Estado actual: Sprint 4, aplicación de escritorio (versión 0.1.0).**
+
+- Manual de uso: [docs/MANUAL.md](docs/MANUAL.md)
+- Documentación técnica: [docs/TECNICO.md](docs/TECNICO.md)
 
 - Sprint 1 (validado): la aplicación abre la webcam, sigue una mano con
   MediaPipe Hand Landmarker, obtiene los 21 landmarks y los muestra en un visor
@@ -15,6 +18,10 @@ es local: sin nube, sin cuentas y sin APIs externas.
 - Sprint 3: ejecuta acciones reales en Windows según el perfil activo
   (volumen, silencio, pestañas, Alt+Tab, clics, scroll, presentaciones, brillo)
   con modo observación, armado del control y parada de emergencia.
+- Sprint 4: ventana principal con Panel, Asignar gestos (catálogo de 54
+  funciones), Biblioteca de gestos, Ajustes, Diagnóstico e Historial; bandeja
+  del sistema; configuración persistente; seguimiento más fluido (filtro One
+  Euro); ejecutable de Windows sin consola.
 
 ## Requisitos
 
@@ -40,7 +47,7 @@ Python 3.12 desde python.org. Con `py --list` ves las versiones instaladas.
 Si PowerShell bloquea la activación del entorno virtual, usa `cmd` y ejecuta
 `.venv\Scripts\activate.bat`.
 
-### Dependencias (Sprint 1)
+### Dependencias
 
 | Paquete | Versión | Uso |
 |---|---|---|
@@ -49,11 +56,14 @@ Si PowerShell bloquea la activación del entorno virtual, usa `cmd` y ejecuta
 | numpy | 2.5.5 (Python 3.12) o 2.4.6 (Python 3.11) | Cálculo con landmarks |
 | PySide6-Essentials | 6.12.1 | Interfaz (solo QtWidgets) |
 | pytest | 9.2.0 | Pruebas |
+| PyAutoGUI | 0.9.54 | Teclado y ratón (solo Windows) |
+| pycaw + comtypes | 20260927 / 1.5.0 | Volumen de Windows |
+| pywin32 | 312 | Integración con Windows |
+| screen-brightness-control | 0.27.2 | Brillo de pantalla |
+| pyinstaller | 6.22.3 | Solo para crear el ejecutable (`requirements-build.txt`) |
 
 MediaPipe instala `opencv-contrib-python` por su cuenta. **No instales también
 `opencv-python`**: ambos paquetes contienen el módulo `cv2` y se pisan entre sí.
-PyAutoGUI, pycaw, comtypes, pywin32 y PyInstaller se agregarán en los sprints
-que los necesiten.
 
 ## Modelo de MediaPipe
 
@@ -72,17 +82,32 @@ iniciar. El archivo está en `.gitignore`. Para volver a descargarlo:
 ## Ejecución
 
 ```powershell
-python main.py                  # visor de desarrollo
+python main.py                  # aplicación completa (panel + bandeja)
+python main.py --minimized      # abre directamente en la bandeja (cámara apagada)
+python main.py --viewer         # visor de desarrollo de los sprints 1-3
 python main.py --check          # verifica cámaras y modelo sin abrir la interfaz
 python main.py --list-cameras   # lista los índices de cámara disponibles
-python main.py --camera 1       # preselecciona otra cámara
+python main.py --camera 1       # usa otra cámara en esta ejecución
 python main.py --no-mirror      # sin vista espejo
 python main.py --debug          # registro detallado
 python main.py --log-scores     # guarda las puntuaciones de gestos por fotograma en data\diagnostics
 ```
 
-En el visor: elige la cámara, pulsa **Iniciar** y muestra la mano. **Detener
-cámara** libera el dispositivo de inmediato; cerrar la ventana también lo hace.
+En el Panel pulsa **Iniciar reconocimiento** y muestra la mano. **Detener
+cámara** libera el dispositivo de inmediato. Cerrar la ventana la deja en la
+bandeja del sistema; **Salir** (menú de la bandeja) apaga la cámara y termina
+el proceso. La cámara nunca se enciende sola.
+
+### Crear el ejecutable de Windows
+
+```powershell
+pip install -r requirements-build.txt
+pyinstaller gesture_control.spec --noconfirm
+```
+
+Resultado: `dist\GestureControl\GestureControl.exe` (abre sin consola). Se
+distribuye la carpeta `dist\GestureControl` completa; el modelo, los perfiles y
+la configuración van dentro. No necesita Internet ni Python instalado.
 
 ## Pruebas
 
@@ -273,7 +298,10 @@ ActionRouter         engine/action_router.py        (Sprint 3, hilo "action-rout
   │
   │  señal Qt (solo el resultado más reciente)
   ▼
-DebugViewer          ui/debug_viewer.py + ui/overlay.py   hilo de la interfaz
+AppController        app/controller.py              une cámara, motor y acciones; señales Qt
+  ▼
+MainWindow           ui/main_window.py              Panel, Asignar gestos, Biblioteca, Ajustes,
+                                                    Diagnóstico, Historial + TrayManager (bandeja)
 ```
 
 - Captura, inferencia e interfaz corren en tres hilos distintos; la interfaz
@@ -292,8 +320,17 @@ Los registros se guardan en `%LOCALAPPDATA%\GestureControl\logs\`:
 
 - `gesture_control.log`: eventos de la aplicación, incluidos los gestos reconocidos.
 - `gesture_events.jsonl`: un evento de gesto por línea (Sprint 2).
+- `actions.jsonl`: cada acción ejecutada, observada o bloqueada (Sprint 3).
 - `performance.log`: FPS, tiempo de procesamiento y tasa de detección cada 5 s,
   más un resumen al detener.
+
+Ajustes y personalizaciones (Sprint 4), en `%LOCALAPPDATA%\GestureControl\`:
+
+- `settings.json`: cámara, fluidez, seguridad, comportamiento y perfil activo.
+- `profiles\*.json`: copias de los perfiles que modificaste.
+- `gesture_definitions.json`: gestos activados y su sensibilidad.
+
+Borrar esos archivos devuelve todo a los valores de fábrica.
 
 Nunca se guardan ni se transmiten imágenes.
 
@@ -310,6 +347,17 @@ Nunca se guardan ni se transmiten imágenes.
 | FPS bajos | Mejora la iluminación; cierra apps que usen mucha CPU. La resolución por defecto es 640×480. |
 | La cámara tarda en abrir | Se usa DirectShow, que suele ser el backend más rápido. Si una cámara solo funciona con MSMF, avísanos para hacerlo configurable. |
 | Mano detectada como la contraria | Verifica que no uses `--no-mirror` con una cámara que ya espeja la imagen. |
+
+## Validación manual del Sprint 4
+
+- [ ] `python main.py` abre la ventana con la cámara apagada.
+- [ ] Iniciar / Detener desde el Panel y desde el menú de la bandeja; la luz de la webcam lo sigue.
+- [ ] Cerrar la ventana la deja en la bandeja; Salir termina el proceso y apaga la cámara.
+- [ ] En "Asignar gestos", cambiar una acción funciona de inmediato sin reiniciar.
+- [ ] Un atajo propio (p. ej. `ctrl+shift+t`) funciona; uno inválido se rechaza.
+- [ ] Los cambios de la Biblioteca y Ajustes se conservan al cerrar y volver a abrir.
+- [ ] El seguimiento se ve fluido en Diagnóstico y los gestos responden rápido.
+- [ ] `dist\GestureControl\GestureControl.exe` abre sin consola y funciona igual.
 
 ## Validación manual del Sprint 3
 

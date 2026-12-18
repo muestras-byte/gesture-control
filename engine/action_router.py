@@ -184,6 +184,11 @@ class ActionRouter:
             if isinstance(action, ControlAction):
                 self._control(event, action, profile)
                 return
+            if action.continuous != (event.kind == "continuous") and action.action_id != "none":
+                self._record(event, action.action_id, "failed",
+                             "acción incompatible: las perillas solo van con el gesto de giro",
+                             profile)
+                return
             if self.mode != MODE_ACTIVE:
                 self._record(event, action.action_id, "observed",
                              f"modo observación: ejecutaría «{action.name}»", profile)

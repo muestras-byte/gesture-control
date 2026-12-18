@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import sys
 from logging.handlers import RotatingFileHandler
 
 from app.settings import Settings, logs_dir
@@ -22,9 +23,10 @@ def setup_logging(level: int = logging.INFO) -> None:
     fmt = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
     root.setLevel(level)
 
-    console = logging.StreamHandler()
-    console.setFormatter(fmt)
-    root.addHandler(console)
+    if sys.stderr is not None:  # en el ejecutable sin consola no hay stderr
+        console = logging.StreamHandler()
+        console.setFormatter(fmt)
+        root.addHandler(console)
 
     try:
         directory = logs_dir()
@@ -54,6 +56,7 @@ def build_processor(settings: Settings, **callbacks) -> FrameProcessor:
         height=cam.height,
         fps=cam.fps,
         max_consecutive_failures=cam.max_consecutive_failures,
+        fourcc=cam.fourcc,
     )
     tracker = HandTracker(
         model_path=trk.model_path,
@@ -67,7 +70,8 @@ def build_processor(settings: Settings, **callbacks) -> FrameProcessor:
         camera,
         tracker,
         mirror=trk.mirror,
-        smoothing=trk.smoothing,
+        filter_min_cutoff=trk.filter_min_cutoff,
+        filter_beta=trk.filter_beta,
         lost_timeout_ms=trk.lost_timeout_ms,
         perf_log_interval_s=settings.perf_log_interval_s,
         **callbacks,
@@ -110,4 +114,6 @@ def build_router(settings: Settings):
         profiles,
         windows_context,
         log_path=logs_dir() / "actions.jsonl",
+        require_arming=settings.app.require_arming,
+        arm_timeout_s=settings.app.arm_timeout_s,
     )

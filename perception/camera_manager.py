@@ -98,7 +98,9 @@ class CameraManager:
         fps: int = 30,
         max_consecutive_failures: int = 30,
         factory: Optional[CaptureFactory] = None,
+        fourcc: str = "",
     ) -> None:
+        self.fourcc = fourcc
         self.index = index
         self.width = width
         self.height = height
@@ -218,6 +220,9 @@ class CameraManager:
     def _configure(self, cap: CaptureDevice) -> None:
         import cv2
 
+        if self.fourcc and len(self.fourcc) == 4:
+            # Debe ir antes de la resolución para que DirectShow lo respete.
+            cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*self.fourcc))
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, self.width)
         cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.height)
         cap.set(cv2.CAP_PROP_FPS, self.fps)
