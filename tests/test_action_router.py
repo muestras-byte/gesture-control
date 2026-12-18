@@ -116,11 +116,13 @@ def test_actions_require_arming(setup):
     assert inp.calls == [("click", 1)]
 
 
-def test_fist_disarms(setup):
+def test_ok_sign_disarms_and_fist_does_nothing(setup):
     router, inp, *_ = setup
     router.set_mode(MODE_ACTIVE)
     router.on_event(ev("open_palm"))
     router.on_event(ev("fist"))
+    assert router.armed and router.history[-1].status == "unmapped"
+    router.on_event(ev("ok_sign"))
     router.on_event(ev("pinch"))
     assert inp.calls == [] and not router.armed
 

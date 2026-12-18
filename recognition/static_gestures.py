@@ -30,6 +30,7 @@ STATIC_GESTURES = (
     "thumb_up",
     "thumb_down",
     "index_pointing",
+    "ok_sign",
 )
 
 
@@ -145,11 +146,14 @@ def score_static_gestures(f: HandFeatures) -> dict[str, float]:
     e = f.extension
     four_curled = min(f.curl(n) for n in ("index", "middle", "ring", "pinky"))
     not_pinching = 1.0 - f.pinch_closeness
+    # Medio, anular y meñique: estirados en el OK, recogidos en el pellizco.
+    three_extended = min(e["middle"], e["ring"], e["pinky"])
 
     scores = {
         "open_palm": min(e["index"], e["middle"], e["ring"], e["pinky"], e["thumb"]),
         "fist": min(four_curled, 1.0 - max(f.thumb_up, f.thumb_down) * e["thumb"]),
-        "pinch": min(f.pinch_closeness, f.index_reach),
+        "pinch": min(f.pinch_closeness, f.index_reach, 1.0 - three_extended),
+        "ok_sign": min(f.pinch_closeness, three_extended),
         "two_fingers": min(e["index"], e["middle"], f.curl("ring"), f.curl("pinky"), not_pinching),
         "thumb_up": min(e["thumb"], four_curled, f.thumb_up),
         "thumb_down": min(e["thumb"], four_curled, f.thumb_down),

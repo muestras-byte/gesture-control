@@ -9,7 +9,7 @@
       "enabled": true
     },
     "fist": {
-      "action": "disarm_control",
+      "action": "none",
       "params": {},
       "enabled": true
     },
@@ -81,6 +81,11 @@
       "params": {
         "step": 2
       },
+      "enabled": true
+    },
+    "ok_sign": {
+      "action": "disarm_control",
+      "params": {},
       "enabled": true
     }
   }

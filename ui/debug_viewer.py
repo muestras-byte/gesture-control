@@ -439,7 +439,7 @@ class DebugViewer(QMainWindow):
         if self.router.mode != MODE_ACTIVE:
             self.lbl_control.setText("<span style='color:#5f6368'>Observación: no se ejecuta nada</span>")
         elif self.router.armed:
-            self.lbl_control.setText("<b style='color:#c5221f'>● ARMADO</b> · puño para desarmar")
+            self.lbl_control.setText("<b style='color:#c5221f'>● ARMADO</b> · OK para desarmar")
         else:
             self.lbl_control.setText("<b style='color:#1a73e8'>Desarmado</b> · palma abierta para armar")
 

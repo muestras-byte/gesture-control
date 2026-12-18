@@ -114,8 +114,10 @@ def pose(name: str, **kw) -> HandLandmarks:
     if name == "thumb_down":
         kw.setdefault("rotation_deg", 180.0)
         return build_hand({n: c for n in _MCP}, thumb="out", thumb_angle=-10.0, **kw)
-    if name == "pinch":
-        hand = build_hand({"index": HALF}, thumb="out", **kw)
+    if name in ("pinch", "ok_sign"):
+        # Pellizco: los otros tres dedos recogidos. OK: los otros tres estirados.
+        others = {} if name == "ok_sign" else {"middle": c, "ring": c, "pinky": c}
+        hand = build_hand({"index": HALF, **others}, thumb="out", **kw)
         # Lleva la punta del pulgar a tocar la punta del índice.
         world = hand.world_points.copy()
         pts = hand.points.copy()

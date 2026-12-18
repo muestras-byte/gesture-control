@@ -244,7 +244,7 @@ def test_default_config_defines_full_catalog():
     cfg = load_gesture_config(user_path=NO_USER)
     expected = {"open_palm", "fist", "pinch", "double_pinch", "two_fingers", "thumb_up",
                 "thumb_down", "index_pointing", "swipe_left", "swipe_right", "move_up",
-                "move_down", "wave", "knob_rotate"}
+                "move_down", "wave", "knob_rotate", "ok_sign"}
     assert set(cfg.gestures) == expected
 
 

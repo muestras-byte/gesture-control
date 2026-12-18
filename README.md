@@ -108,7 +108,8 @@ lista de comprobación más abajo).
 |---|---|---|---|
 | Palma abierta | `open_palm` | estático | Los cinco dedos extendidos |
 | Puño cerrado | `fist` | estático | Cuatro dedos flexionados y pulgar recogido |
-| Pellizco | `pinch` | estático | Punta del pulgar tocando la punta del índice |
+| Pellizco | `pinch` | estático | Punta del pulgar tocando la punta del índice, con medio, anular y meñique recogidos |
+| OK | `ok_sign` | estático | Aro entre pulgar e índice, con medio, anular y meñique estirados |
 | Doble pellizco | `double_pinch` | secuencia | Dos pellizcos en menos de 700 ms |
 | Dos dedos | `two_fingers` | estático | Índice y medio extendidos, anular y meñique flexionados |
 | Pulgar arriba / abajo | `thumb_up` / `thumb_down` | estático | Puño con el pulgar extendido apuntando arriba o abajo en la imagen |
@@ -181,7 +182,9 @@ luz y distancia antes de dar un umbral por bueno.
 2. El botón **Activar acciones** pasa al modo activo.
 3. Aun así, las acciones solo se ejecutan con el **control armado**:
    - **Palma abierta** arma el control.
-   - **Puño** lo desarma y cancela lo pendiente.
+   - **OK** (aro entre pulgar e índice, con los otros tres dedos estirados)
+     lo desarma y cancela lo pendiente. El puño no tiene acción asignada porque
+     es la base de otros gestos.
    - Se desarma solo tras 15 segundos sin acciones.
 4. **Detener acciones** (o llevar el puntero a una esquina de la pantalla)
    vuelve al modo observación de inmediato.
@@ -209,7 +212,8 @@ admite, la acción aparece como "falló" en la actividad.
 | Gesto | Default | Multimedia | Productivity | Presentation |
 |---|---|---|---|---|
 | Palma abierta | Armar control | Armar control | Armar control | Armar control |
-| Puño | Desarmar | Desarmar | Desarmar | Desarmar |
+| OK | Desarmar | Desarmar | Desarmar | Desarmar |
+| Puño | - | - | - | - |
 | Pellizco | Clic izquierdo | Reproducir/pausar | Clic izquierdo | Diapositiva siguiente |
 | Doble pellizco | Doble clic | Silenciar | Doble clic | Diapositiva anterior |
 | Pellizco + giro | Perilla de volumen | Perilla de volumen | Perilla de brillo | - |
@@ -315,7 +319,7 @@ Nunca se guardan ni se transmiten imágenes.
 - [ ] Pellizco + giro funciona como perilla de volumen, sin hacer clic.
 - [ ] Dos dedos y los desplazamientos cambian de pestaña en el navegador.
 - [ ] Ondeamiento cambia de aplicación (Alt+Tab).
-- [ ] El puño desarma y "Detener acciones" vuelve a observación.
+- [ ] El OK desarma, el puño no hace nada y "Detener acciones" vuelve a observación.
 - [ ] Cambiar de perfil en el visor cambia lo que hace cada gesto.
 
 ## Validación manual del Sprint 2 (webcam real)
