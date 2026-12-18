@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
+from datetime import datetime
 from typing import Optional
 
 import cv2
@@ -21,6 +23,7 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QLabel,
+    QListWidget,
     QMainWindow,
     QMessageBox,
     QPushButton,
@@ -29,13 +32,24 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.application import build_processor
-from app.settings import Settings
+from app.application import build_engine, build_processor
+from app.settings import Settings, load_gesture_config
 from perception.camera_manager import CameraError, list_cameras
 from perception.frame_processor import FrameProcessor, FrameResult
 from perception.hand_tracker import ModelNotFoundError
+from engine.event_manager import GestureEvent
+from engine.gesture_engine import EngineSnapshot, GestureEngine
 from perception.landmark_processor import NUM_LANDMARKS, TrackingStatus
+from recognition.gesture_states import GestureState
 from ui.overlay import draw_hand
+
+_STATE_TEXT = {
+    GestureState.IDLE: ("IDLE · sin mano", "#5f6368"),
+    GestureState.TRACKING: ("TRACKING", "#1a73e8"),
+    GestureState.CANDIDATE: ("CANDIDATE", "#e37400"),
+    GestureState.CONFIRMED: ("CONFIRMED", "#1e8e3e"),
+    GestureState.COOLDOWN: ("COOLDOWN", "#9334e6"),
+}
 
 log = logging.getLogger(__name__)
 
@@ -67,8 +81,8 @@ class DebugViewer(QMainWindow):
     def __init__(self, settings: Settings) -> None:
         super().__init__()
         self.settings = settings
-        self.setWindowTitle("Gesture Control · Visor de desarrollo (Sprint 1)")
-        self.resize(1040, 600)
+        self.setWindowTitle("Gesture Control · Visor de desarrollo (Sprint 2)")
+        self.resize(1100, 780)
         self.setStyleSheet(_STYLE)
 
         self._bridge = _Bridge()
@@ -76,7 +90,9 @@ class DebugViewer(QMainWindow):
         self._bridge.error.connect(self._on_error, Qt.QueuedConnection)
         self._bridge.cameras_found.connect(self._on_cameras_found, Qt.QueuedConnection)
 
-        self._latest: Optional[FrameResult] = None
+        self._latest: Optional[tuple[FrameResult, EngineSnapshot, list[GestureEvent]]] = None
+        self._gesture_config = load_gesture_config()
+        self._engine: Optional[GestureEngine] = None
         self._latest_lock = threading.Lock()
         self._processor: Optional[FrameProcessor] = None
 
@@ -137,14 +153,36 @@ class DebugViewer(QMainWindow):
         hf.addRow("Seguimiento:", self.lbl_duration)
         hf.addRow("Recuperaciones:", self.lbl_recoveries)
 
+        self.lbl_gstate = QLabel("-")
+        self.lbl_candidate = QLabel("-")
+        self.lbl_pose = QLabel("-")
+        self.lbl_motion = QLabel("-")
+        self.lbl_last = QLabel("-")
+        self.lbl_counts = QLabel("-")
+        gesture_box = QGroupBox("Gestos")
+        gf = QFormLayout(gesture_box)
+        gf.addRow("Estado:", self.lbl_gstate)
+        gf.addRow("Candidato:", self.lbl_candidate)
+        gf.addRow("Pose actual:", self.lbl_pose)
+        gf.addRow("Movimiento:", self.lbl_motion)
+        gf.addRow("Último gesto:", self.lbl_last)
+        gf.addRow("Reconocidos / rechazados:", self.lbl_counts)
+
+        self.activity = QListWidget()
+        self.activity.setMaximumHeight(120)
+        activity_box = QGroupBox("Actividad reciente")
+        QVBoxLayout(activity_box).addWidget(self.activity)
+
         side = QVBoxLayout()
         side.addWidget(controls)
         side.addWidget(status_box)
         side.addWidget(hand_box)
+        side.addWidget(gesture_box)
+        side.addWidget(activity_box)
         side.addStretch(1)
         side_widget = QWidget()
         side_widget.setLayout(side)
-        side_widget.setFixedWidth(330)
+        side_widget.setFixedWidth(360)
 
         root = QHBoxLayout()
         root.addWidget(self.video, 1)
@@ -166,7 +204,8 @@ class DebugViewer(QMainWindow):
             self.video.setText("Cámara detenida")
             for lbl in (self.lbl_status, self.lbl_fps, self.lbl_proc, self.lbl_latency,
                         self.lbl_hand, self.lbl_landmarks, self.lbl_wrist,
-                        self.lbl_duration):
+                        self.lbl_duration, self.lbl_gstate, self.lbl_candidate,
+                        self.lbl_pose, self.lbl_motion):
                 lbl.setText("-")
 
     # ------------------------------------------------------------- cámaras
@@ -210,6 +249,7 @@ class DebugViewer(QMainWindow):
         if index is None:
             return
         self.settings.camera.index = int(index)
+        self._engine = build_engine(self.settings, self._gesture_config)
         self._processor = build_processor(
             self.settings, on_result=self._on_result, on_error=self._bridge.error.emit
         )
@@ -226,6 +266,7 @@ class DebugViewer(QMainWindow):
         if self._processor is not None:
             self._processor.stop()
             self._processor = None
+        self._engine = None
         with self._latest_lock:
             self._latest = None
         self._set_running(False)
@@ -236,19 +277,28 @@ class DebugViewer(QMainWindow):
 
     # --------------------------------------------------------- resultados
     def _on_result(self, result: FrameResult) -> None:
-        # Hilo de procesamiento: guardar solo el último y avisar a la interfaz.
+        # Hilo de procesamiento: el motor de gestos corre aquí, fuera de la interfaz.
+        engine = self._engine
+        if engine is None:
+            return
+        h, w = result.image.shape[:2]
+        events = engine.update(result.hands, (w, h), time.monotonic() * 1000.0)
+        snapshot = engine.snapshot()
         with self._latest_lock:
             pending = self._latest is not None
-            self._latest = result
+            if pending:
+                events = self._latest[2] + events  # no perder eventos de fotogramas saltados
+            self._latest = (result, snapshot, events)
         if not pending:
             self._bridge.result_ready.emit()
 
     @Slot()
     def _render_latest(self) -> None:
         with self._latest_lock:
-            result, self._latest = self._latest, None
-        if result is None or self._processor is None:
+            latest, self._latest = self._latest, None
+        if latest is None or self._processor is None:
             return
+        result, snap, events = latest
 
         image = result.image.copy()
         for hand in result.hands:
@@ -277,6 +327,47 @@ class DebugViewer(QMainWindow):
         else:
             for lbl in (self.lbl_hand, self.lbl_landmarks, self.lbl_wrist, self.lbl_duration):
                 lbl.setText("-")
+        self._render_gestures(snap, events)
+
+    def _gesture_name(self, gesture_id: Optional[str]) -> str:
+        if gesture_id is None:
+            return "-"
+        g = self._gesture_config.get(gesture_id)
+        return g.name if g else gesture_id
+
+    def _render_gestures(self, snap: EngineSnapshot, events: list[GestureEvent]) -> None:
+        text, color = _STATE_TEXT[snap.state]
+        if snap.state is GestureState.COOLDOWN and snap.cooldown_ms > 0:
+            text += f" ({snap.cooldown_ms:.0f} ms)"
+        self.lbl_gstate.setText(f"<b style='color:{color}'>{text}</b>")
+        if snap.candidate:
+            self.lbl_candidate.setText(
+                f"{self._gesture_name(snap.candidate)} {snap.candidate_progress * 100:.0f}%"
+            )
+        else:
+            self.lbl_candidate.setText("-")
+        if snap.static_gesture:
+            self.lbl_pose.setText(
+                f"{self._gesture_name(snap.static_gesture)} ({snap.static_confidence:.2f})"
+            )
+        else:
+            self.lbl_pose.setText("-")
+        self.lbl_motion.setText(
+            f"{'en movimiento' if snap.moving else 'quieta'} · {snap.speed:.2f} alt/s"
+        )
+        self.lbl_counts.setText(f"{snap.recognized} / {snap.rejected} · motor {snap.avg_ms:.1f} ms")
+        for e in events:
+            stamp = datetime.fromtimestamp(e.timestamp).strftime("%H:%M:%S")
+            self.lbl_last.setText(
+                f"<b>{self._gesture_name(e.gesture_id)}</b> ({e.confidence:.2f})"
+            )
+            self.activity.insertItem(
+                0,
+                f"{stamp}  {self._gesture_name(e.gesture_id)}  conf {e.confidence:.2f}  "
+                f"{e.duration_ms:.0f} ms",
+            )
+            while self.activity.count() > 30:
+                self.activity.takeItem(self.activity.count() - 1)
 
     @Slot(str)
     def _on_error(self, message: str) -> None:

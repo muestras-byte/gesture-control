@@ -1,0 +1,287 @@
+"""Motor de gestos: convierte landmarks por fotograma en eventos normalizados.
+
+Flujo por fotograma:
+    landmarks -> GestureClassifier (estático + dinámico)
+              -> umbrales de confianza y gestos habilitados (configuración)
+              -> GestureStateMachine (estabilidad, enganche, rechazo)
+              -> CooldownManager
+              -> GestureEvent -> EventManager
+
+El motor no sabe qué acción ejecutará cada gesto (Sprint 3).
+"""
+
+from __future__ import annotations
+
+import time
+from collections import Counter
+from dataclasses import dataclass, field
+from typing import Callable, Optional
+
+from app.settings import GestureConfig
+from engine.cooldown_manager import CooldownManager
+from engine.event_manager import EventManager, GestureEvent
+from perception.landmark_processor import HandLandmarks
+from recognition.dynamic_gestures import DynamicGestureRecognizer, DynamicParams
+from recognition.gesture_classifier import FrameClassification, GestureClassifier
+from recognition.gesture_states import GestureState, GestureStateMachine, RejectReason
+from recognition.static_gestures import StaticGestureRecognizer
+
+
+@dataclass
+class EngineStats:
+    recognized: int = 0
+    by_gesture: Counter = field(default_factory=Counter)
+    rejected_by_reason: Counter = field(default_factory=Counter)
+    frames: int = 0
+    total_ms: float = 0.0
+
+    @property
+    def rejected(self) -> int:
+        return sum(self.rejected_by_reason.values())
+
+    @property
+    def avg_ms(self) -> float:
+        return self.total_ms / self.frames if self.frames else 0.0
+
+
+@dataclass(frozen=True)
+class EngineSnapshot:
+    state: GestureState
+    candidate: Optional[str]
+    candidate_progress: float
+    static_gesture: Optional[str]      # lo que se ve en este fotograma
+    static_confidence: float
+    moving: bool
+    speed: float
+    cooldown_ms: float
+    last_event: Optional[GestureEvent]
+    recognized: int
+    rejected: int
+    avg_ms: float
+
+
+@dataclass
+class _PendingPinch:
+    t_ms: float
+    confidence: float
+    duration_ms: float
+    hand: str
+
+
+class GestureEngine:
+    def __init__(
+        self,
+        config: GestureConfig,
+        events: Optional[EventManager] = None,
+        mirrored: bool = True,
+        wall_clock: Callable[[], float] = time.time,
+    ) -> None:
+        self.config = config
+        self.events = events or EventManager()
+        self._wall = wall_clock
+        e = config.engine
+        dyn_params = DynamicParams(**config.dynamic) if config.dynamic else DynamicParams()
+        self.classifier = GestureClassifier(
+            static=StaticGestureRecognizer(
+                min_score=0.3, ambiguity_margin=float(e.get("ambiguity_margin", 0.15))
+            ),
+            dynamic=DynamicGestureRecognizer(dyn_params, enabled=config.enabled_ids("dynamic")),
+            still_speed=float(e.get("still_speed", 0.6)),
+            mirrored=mirrored,
+            motion_window_ms=max(1500.0, dyn_params.wave_window_ms),
+        )
+        self.machine = GestureStateMachine(
+            stability_ms=self._stability_ms,
+            grace_ms=float(e.get("grace_ms", 120)),
+            release_ms=float(e.get("release_ms", 150)),
+        )
+        self.cooldown = CooldownManager(float(e.get("global_cooldown_ms", 300)))
+        self.double_pinch_window_ms = float(e.get("double_pinch_window_ms", 700))
+        self.stats = EngineStats()
+        self.last_event: Optional[GestureEvent] = None
+        self._pending_pinch: Optional[_PendingPinch] = None
+        self._issue: Optional[tuple[str, str]] = None
+        self._handedness: Optional[str] = None
+        self._last: Optional[FrameClassification] = None
+        self._last_still_static: Optional[str] = None
+        self._now_ms = 0.0
+
+    # -------------------------------------------------------------- público
+    def reset(self) -> None:
+        self.machine.reset()
+        self.classifier.reset_motion()
+        self.cooldown.reset()
+        self._pending_pinch = None
+        self._issue = None
+        self._handedness = None
+        self._last = None
+        self._last_still_static = None
+
+    def update(self, hands: list[HandLandmarks], image_size: tuple[int, int],
+               now_ms: float) -> list[GestureEvent]:
+        t0 = time.perf_counter()
+        self._now_ms = now_ms
+        emitted: list[GestureEvent] = []
+        try:
+            self._flush_pending_pinch(now_ms, emitted)
+            if not hands:
+                self.machine.hand_lost()
+                self.classifier.reset_motion()
+                self._issue = None
+                self._handedness = None
+                self._last = None
+                self._last_still_static = None
+                return emitted
+
+            hand = hands[0]
+            if self._handedness is not None and hand.handedness != self._handedness:
+                # Cambió la mano: no mezclar trayectorias ni candidatos.
+                self.machine.hand_lost()
+                self.classifier.reset_motion()
+            self._handedness = hand.handedness
+
+            w, h = image_size
+            cls = self.classifier.classify(hand, now_ms, w / h if h else 4 / 3)
+            self._last = cls
+            if not cls.moving:
+                self._last_still_static = cls.static.gesture_id
+            label = hand.handedness.lower() if hand.handedness else "unknown"
+
+            if self._handle_dynamic(cls, label, now_ms, emitted):
+                return emitted
+            self._handle_static(cls, label, now_ms, emitted)
+            return emitted
+        finally:
+            self.stats.frames += 1
+            self.stats.total_ms += (time.perf_counter() - t0) * 1000.0
+
+    def snapshot(self) -> EngineSnapshot:
+        cls = self._last
+        now = self._now_ms
+        return EngineSnapshot(
+            state=self.machine.state,
+            candidate=self.machine.candidate,
+            candidate_progress=self.machine.candidate_progress(now),
+            static_gesture=cls.static.gesture_id if cls else None,
+            static_confidence=cls.static.confidence if cls else 0.0,
+            moving=cls.moving if cls else False,
+            speed=cls.speed if cls else 0.0,
+            cooldown_ms=self.cooldown.remaining_ms(now),
+            last_event=self.last_event,
+            recognized=self.stats.recognized,
+            rejected=self.stats.rejected + sum(self.machine.rejections.values()),
+            avg_ms=self.stats.avg_ms,
+        )
+
+    def rejections(self) -> Counter:
+        return self.stats.rejected_by_reason + self.machine.rejections
+
+    # ------------------------------------------------------------- internos
+    def _stability_ms(self, gesture_id: str) -> float:
+        g = self.config.get(gesture_id)
+        return g.stability_ms if g else 300.0
+
+    def _count_issue(self, reason: RejectReason, gesture_id: str) -> None:
+        """Cuenta un rechazo por episodio, no por cada fotograma."""
+        key = (reason.value, gesture_id)
+        if self._issue != key:
+            self.stats.rejected_by_reason[reason.value] += 1
+            self._issue = key
+
+    def _handle_dynamic(self, cls: FrameClassification, hand: str, now: float,
+                        emitted: list[GestureEvent]) -> bool:
+        d = cls.dynamic
+        if d is None:
+            return False
+        g = self.config.get(d.gesture_id)
+        if g is None or not g.enabled:
+            return False
+        if d.confidence < g.min_confidence:
+            self._count_issue(RejectReason.LOW_CONFIDENCE, d.gesture_id)
+            return False
+        if self.cooldown.active(now, d.gesture_id):
+            return False
+        self._emit(d.gesture_id, d.confidence, d.duration_ms, "dynamic", hand, now, emitted)
+        self.classifier.reset_motion()
+        # La pose con la que se hizo el movimiento no se dispara al detenerse.
+        self.machine.latch(cls.static.gesture_id or self._last_still_static, now)
+        self.machine.state = GestureState.CONFIRMED
+        return True
+
+    def _handle_static(self, cls: FrameClassification, hand: str, now: float,
+                       emitted: list[GestureEvent]) -> None:
+        s = cls.static
+        seen: Optional[str] = None
+        if s.gesture_id is not None:
+            if self._static_allowed(s.gesture_id):
+                g = self.config.get(s.gesture_id)
+                if s.confidence >= g.min_confidence:
+                    seen = s.gesture_id
+                    self._issue = None
+                else:
+                    self._count_issue(RejectReason.LOW_CONFIDENCE, s.gesture_id)
+        elif s.ambiguous:
+            self._count_issue(RejectReason.AMBIGUOUS, "-")
+        else:
+            self._issue = None
+
+        cooling = self.cooldown.active(now) or (
+            seen is not None and self.cooldown.active(now, seen)
+        )
+        confirmed = self.machine.update(seen, s.confidence, now, cooling,
+                                        hold_latch=cls.moving)
+        if confirmed is None:
+            return
+        if confirmed.gesture_id == "pinch" and self.config.is_enabled("double_pinch"):
+            self._on_pinch(confirmed.confidence, confirmed.duration_ms, hand, now, emitted)
+        elif self.config.is_enabled(confirmed.gesture_id):
+            self._emit(confirmed.gesture_id, confirmed.confidence, confirmed.duration_ms,
+                       "static", hand, now, emitted)
+
+    def _static_allowed(self, gesture_id: str) -> bool:
+        if gesture_id == "pinch":
+            return self.config.is_enabled("pinch") or self.config.is_enabled("double_pinch")
+        return self.config.is_enabled(gesture_id)
+
+    def _on_pinch(self, conf: float, dur: float, hand: str, now: float,
+                  emitted: list[GestureEvent]) -> None:
+        p = self._pending_pinch
+        if p is not None and now - p.t_ms <= self.double_pinch_window_ms:
+            self._pending_pinch = None
+            g = self.config.get("double_pinch")
+            mean = (p.confidence + conf) / 2
+            if mean >= g.min_confidence:
+                self._emit("double_pinch", mean, now - p.t_ms + p.duration_ms,
+                           "dynamic", hand, now, emitted)
+            return
+        self._pending_pinch = _PendingPinch(now, conf, dur, hand)
+
+    def _flush_pending_pinch(self, now: float, emitted: list[GestureEvent],
+                             force: bool = False) -> None:
+        p = self._pending_pinch
+        if p is None or (not force and now - p.t_ms <= self.double_pinch_window_ms):
+            return
+        self._pending_pinch = None
+        if self.config.is_enabled("pinch"):
+            self._emit("pinch", p.confidence, p.duration_ms, "static", p.hand, now, emitted)
+
+    def _emit(self, gesture_id: str, conf: float, dur: float, kind: str, hand: str,
+              now: float, emitted: list[GestureEvent]) -> None:
+        if gesture_id not in ("pinch", "double_pinch"):
+            # Otro gesto confirmado: el pellizco pendiente ya no será doble.
+            self._flush_pending_pinch(now, emitted, force=True)
+        g = self.config.get(gesture_id)
+        self.cooldown.start(gesture_id, now, g.cooldown_ms if g else 800.0)
+        event = GestureEvent(
+            gesture_id=gesture_id,
+            confidence=float(conf),
+            hand=hand,
+            duration_ms=float(dur),
+            kind=kind,
+            timestamp=self._wall(),
+        )
+        self.stats.recognized += 1
+        self.stats.by_gesture[gesture_id] += 1
+        self.last_event = event
+        emitted.append(event)
+        self.events.publish(event)

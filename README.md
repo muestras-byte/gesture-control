@@ -4,10 +4,14 @@ Aplicación de escritorio para Windows que permitirá controlar el computador co
 gestos de la mano detectados por una webcam convencional. Todo el procesamiento
 es local: sin nube, sin cuentas y sin APIs externas.
 
-**Estado actual: Sprint 1, captura y visión artificial.** La aplicación abre la
-webcam, sigue una mano con MediaPipe Hand Landmarker, obtiene los 21 landmarks y
-los muestra en un visor de desarrollo con FPS y estado de seguimiento. Todavía
-no reconoce gestos ni ejecuta acciones (Sprints 2 y 3).
+**Estado actual: Sprint 2, motor de reconocimiento.**
+
+- Sprint 1 (validado): la aplicación abre la webcam, sigue una mano con
+  MediaPipe Hand Landmarker, obtiene los 21 landmarks y los muestra en un visor
+  de desarrollo con FPS y estado de seguimiento.
+- Sprint 2: convierte los landmarks en gestos estáticos y dinámicos, con
+  máquina de estados, umbrales de confianza y cooldown, y publica eventos
+  normalizados. **Todavía no ejecuta acciones en Windows** (Sprint 3).
 
 ## Requisitos
 
@@ -94,7 +98,77 @@ $env:GC_HAND_IMAGE = "C:\ruta\foto_con_mano.jpg"; python -m pytest tests\test_ha
 La validación con la webcam real se hace a mano con `python main.py` (ver la
 lista de comprobación más abajo).
 
-## Arquitectura (Sprint 1)
+## Gestos (Sprint 2)
+
+| Gesto | id | Tipo | Cómo se detecta |
+|---|---|---|---|
+| Palma abierta | `open_palm` | estático | Los cinco dedos extendidos |
+| Puño cerrado | `fist` | estático | Cuatro dedos flexionados y pulgar recogido |
+| Pellizco | `pinch` | estático | Punta del pulgar tocando la punta del índice |
+| Doble pellizco | `double_pinch` | secuencia | Dos pellizcos en menos de 700 ms |
+| Dos dedos | `two_fingers` | estático | Índice y medio extendidos, anular y meñique flexionados |
+| Pulgar arriba / abajo | `thumb_up` / `thumb_down` | estático | Puño con el pulgar extendido apuntando arriba o abajo en la imagen |
+| Índice extendido | `index_pointing` | estático | Solo el índice extendido |
+| Desplazamiento izquierda / derecha | `swipe_left` / `swipe_right` | dinámico | Movimiento horizontal rápido y recto de al menos 1/4 del alto de la imagen en menos de 700 ms |
+| Movimiento arriba / abajo | `move_up` / `move_down` | dinámico | Igual, en vertical (1/5 del alto) |
+| Ondeamiento | `wave` | dinámico | Mano abierta oscilando de lado a lado con 3 o más cambios de sentido |
+
+"Izquierda" y "derecha" son las del usuario, no las de la imagen.
+
+### Reglas de confirmación
+
+- Los gestos estáticos solo se evalúan con la mano quieta; con la mano en
+  movimiento solo se buscan gestos dinámicos.
+- Cada gesto tiene `min_confidence` (confianza mínima), `stability_ms` (tiempo
+  que debe sostenerse) y `cooldown_ms` (espera antes de volver a dispararse).
+  Además hay un cooldown global de 300 ms tras cualquier gesto.
+- Estados: `IDLE` (sin mano), `TRACKING`, `CANDIDATE`, `CONFIRMED` y `COOLDOWN`.
+- Un gesto sostenido se dispara **una sola vez**; para repetirlo hay que
+  soltarlo (150 ms) y volver a hacerlo.
+- Se rechazan y cuentan: candidatos que no se sostienen lo suficiente, cambios
+  de gesto, pérdida de la mano, confianza baja y poses ambiguas (dos gestos
+  incompatibles con puntuaciones parecidas).
+- El pellizco simple se emite al vencer la ventana de doble pellizco (hasta
+  700 ms de espera). Si se desactiva `double_pinch`, el pellizco es inmediato.
+
+### Configuración
+
+Los valores por defecto están en `config/gesture_definitions.json`. Para
+cambiarlos sin tocar el código, crea
+`%LOCALAPPDATA%\GestureControl\gesture_definitions.json` solo con lo que
+quieras modificar, por ejemplo:
+
+```json
+{"gestures": {"wave": {"enabled": false}, "fist": {"stability_ms": 500}}}
+```
+
+Si ese archivo tiene un error, se ignora y se usan los valores por defecto.
+
+### Eventos
+
+Cada gesto confirmado produce un evento como este, que se guarda en
+`%LOCALAPPDATA%\GestureControl\logs\gesture_events.jsonl`:
+
+```json
+{"event": "gesture_detected", "gesture_id": "pinch", "confidence": 0.96,
+ "hand": "right", "duration_ms": 320, "kind": "static", "timestamp": 1797609812.673}
+```
+
+### Medir la precisión con sesiones de prueba
+
+1. Abre el visor (`python main.py`) y realiza cada gesto, por ejemplo, 20 veces,
+   con pausas entre repeticiones.
+2. Ejecuta el informe con las repeticiones que hiciste:
+
+```powershell
+python scripts\session_report.py --minutes 15 --expect fist=20 open_palm=20 thumb_up=20
+```
+
+El informe muestra eventos por gesto, confianza media, tasa de detección y
+eventos inesperados (posibles falsos positivos). Repite la sesión con distinta
+luz y distancia antes de dar un umbral por bueno.
+
+## Arquitectura
 
 ```
 Webcam
@@ -107,6 +181,16 @@ FrameProcessor       perception/frame_processor.py  espejo, inferencia, FPS, log
   ├─ HandTracker     perception/hand_tracker.py     MediaPipe Hand Landmarker (modo VIDEO)
   └─ landmark_processor.py                          21 landmarks, normalización, suavizado,
   │                                                  estados TRACKING / LOST / NO_HAND
+  ▼
+GestureEngine        engine/gesture_engine.py       (Sprint 2, mismo hilo de procesamiento)
+  ├─ GestureClassifier   recognition/gesture_classifier.py
+  │    ├─ StaticGestureRecognizer   recognition/static_gestures.py
+  │    ├─ DynamicGestureRecognizer  recognition/dynamic_gestures.py
+  │    └─ MotionHistory             recognition/motion_detector.py
+  ├─ GestureStateMachine recognition/gesture_states.py
+  ├─ CooldownManager     engine/cooldown_manager.py
+  └─ EventManager        engine/event_manager.py   -> GestureEvent -> suscriptores
+  │                                                   (registro JSONL; en el Sprint 3, ActionRouter)
   │  señal Qt (solo el resultado más reciente)
   ▼
 DebugViewer          ui/debug_viewer.py + ui/overlay.py   hilo de la interfaz
@@ -126,7 +210,8 @@ DebugViewer          ui/debug_viewer.py + ui/overlay.py   hilo de la interfaz
 
 Los registros se guardan en `%LOCALAPPDATA%\GestureControl\logs\`:
 
-- `gesture_control.log`: eventos de la aplicación.
+- `gesture_control.log`: eventos de la aplicación, incluidos los gestos reconocidos.
+- `gesture_events.jsonl`: un evento de gesto por línea (Sprint 2).
 - `performance.log`: FPS, tiempo de procesamiento y tasa de detección cada 5 s,
   más un resumen al detener.
 
@@ -145,6 +230,15 @@ Nunca se guardan ni se transmiten imágenes.
 | FPS bajos | Mejora la iluminación; cierra apps que usen mucha CPU. La resolución por defecto es 640×480. |
 | La cámara tarda en abrir | Se usa DirectShow, que suele ser el backend más rápido. Si una cámara solo funciona con MSMF, avísanos para hacerlo configurable. |
 | Mano detectada como la contraria | Verifica que no uses `--no-mirror` con una cámara que ya espeja la imagen. |
+
+## Validación manual del Sprint 2 (webcam real)
+
+- [ ] Cada gesto estático aparece en "Pose actual" al hacerlo frente a la cámara.
+- [ ] Sostener un gesto 3 segundos produce un solo evento en "Actividad reciente".
+- [ ] Mover la mano rápido sin hacer un gesto no produce eventos.
+- [ ] Desplazamientos, movimientos verticales y ondeamiento se reconocen.
+- [ ] Pellizco y doble pellizco se distinguen.
+- [ ] `scripts\session_report.py` con 20 repeticiones por gesto muestra la tasa de cada uno.
 
 ## Validación manual del Sprint 1 (webcam real)
 

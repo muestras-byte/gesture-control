@@ -72,3 +72,97 @@ class Settings:
     tracking: TrackingSettings = field(default_factory=TrackingSettings)
     # Cada cuántos segundos escribir una línea de rendimiento en el log.
     perf_log_interval_s: float = 5.0
+
+
+# ---------------------------------------------------------------- gestos (Sprint 2)
+GESTURE_DEFINITIONS_PATH = PROJECT_ROOT / "config" / "gesture_definitions.json"
+
+
+def user_gesture_definitions_path() -> Path:
+    """Copia editable del usuario; si existe, sobrescribe los valores por defecto."""
+    return user_data_dir() / "gesture_definitions.json"
+
+
+@dataclass
+class GestureDefinition:
+    gesture_id: str
+    name: str
+    type: str  # "static" | "dynamic" | "sequence"
+    enabled: bool = True
+    min_confidence: float = 0.6
+    stability_ms: float = 300.0
+    cooldown_ms: float = 800.0
+
+
+@dataclass
+class GestureConfig:
+    gestures: dict[str, GestureDefinition]
+    engine: dict = field(default_factory=dict)
+    dynamic: dict = field(default_factory=dict)
+
+    def get(self, gesture_id: str) -> GestureDefinition | None:
+        return self.gestures.get(gesture_id)
+
+    def is_enabled(self, gesture_id: str) -> bool:
+        g = self.gestures.get(gesture_id)
+        return bool(g and g.enabled)
+
+    def enabled_ids(self, type_: str | None = None) -> tuple[str, ...]:
+        return tuple(
+            gid for gid, g in self.gestures.items()
+            if g.enabled and (type_ is None or g.type == type_)
+        )
+
+
+def _merge(base: dict, override: dict) -> dict:
+    out = dict(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = _merge(out[key], value)
+        else:
+            out[key] = value
+    return out
+
+
+def parse_gesture_config(data: dict) -> GestureConfig:
+    gestures: dict[str, GestureDefinition] = {}
+    for gid, raw in data.get("gestures", {}).items():
+        conf = float(raw.get("min_confidence", 0.6))
+        if not 0.0 <= conf <= 1.0:
+            raise ValueError(f"min_confidence de '{gid}' debe estar entre 0 y 1")
+        stability = float(raw.get("stability_ms", 300))
+        cooldown = float(raw.get("cooldown_ms", 800))
+        if stability < 0 or cooldown < 0:
+            raise ValueError(f"Tiempos negativos en '{gid}'")
+        gestures[gid] = GestureDefinition(
+            gesture_id=gid,
+            name=str(raw.get("name", gid)),
+            type=str(raw.get("type", "static")),
+            enabled=bool(raw.get("enabled", True)),
+            min_confidence=conf,
+            stability_ms=stability,
+            cooldown_ms=cooldown,
+        )
+    return GestureConfig(gestures, dict(data.get("engine", {})), dict(data.get("dynamic", {})))
+
+
+def load_gesture_config(path: Path | None = None, user_path: Path | None = None) -> GestureConfig:
+    """Carga config/gesture_definitions.json y aplica la copia del usuario si existe."""
+    import json
+
+    with open(path or GESTURE_DEFINITIONS_PATH, encoding="utf-8") as fh:
+        data = json.load(fh)
+    user_file = user_path if user_path is not None else user_gesture_definitions_path()
+    if user_file.is_file():
+        try:
+            with open(user_file, encoding="utf-8") as fh:
+                merged = _merge(data, json.load(fh))
+            return parse_gesture_config(merged)
+        except (OSError, ValueError) as exc:
+            import logging
+
+            logging.getLogger(__name__).warning(
+                "Se ignora %s por ser inválido (%s); se usan los valores por defecto",
+                user_file, exc,
+            )
+    return parse_gesture_config(data)
