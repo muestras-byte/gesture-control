@@ -27,6 +27,9 @@ pip install -r requirements.txt
 python scripts\download_model.py
 ```
 
+Si `py -3.12` responde que no encuentra esa versión, usa `py -3.11` o instala
+Python 3.12 desde python.org. Con `py --list` ves las versiones instaladas.
+
 Si PowerShell bloquea la activación del entorno virtual, usa `cmd` y ejecuta
 `.venv\Scripts\activate.bat`.
 
@@ -36,7 +39,7 @@ Si PowerShell bloquea la activación del entorno virtual, usa `cmd` y ejecuta
 |---|---|---|
 | mediapipe | 1.4.0 | Hand Landmarker (Tasks API) |
 | opencv-contrib-python | 5.1.0.95 | Captura de cámara y dibujo |
-| numpy | 2.5.5 | Cálculo con landmarks |
+| numpy | 2.5.5 (Python 3.12) o 2.4.6 (Python 3.11) | Cálculo con landmarks |
 | PySide6-Essentials | 6.12.1 | Interfaz (solo QtWidgets) |
 | pytest | 9.2.0 | Pruebas |
 
@@ -135,6 +138,8 @@ Nunca se guardan ni se transmiten imágenes.
 |---|---|
 | "No se pudo abrir la cámara" | Cierra Teams, Zoom, la app Cámara u otras que usen la webcam. En Configuración > Privacidad > Cámara, activa "Permitir que las aplicaciones de escritorio accedan a la cámara". |
 | No aparece ninguna cámara | Prueba `python main.py --list-cameras`. Algunas webcam USB aparecen en el índice 1 o 2. |
+| `No matching distribution found for numpy` | El entorno virtual usa una versión de Python sin soporte. Revisa con `python --version` dentro del entorno; debe ser 3.11 o 3.12. |
+| "Falta una dependencia" | El `pip install -r requirements.txt` no terminó bien; revisa su salida y repítelo. |
 | "No se encontró el modelo" | Ejecuta `python scripts\download_model.py`. |
 | `ImportError` con `cv2` | Hay dos paquetes de OpenCV. `pip uninstall opencv-python opencv-contrib-python` y luego `pip install -r requirements.txt`. |
 | FPS bajos | Mejora la iluminación; cierra apps que usen mucha CPU. La resolución por defecto es 640×480. |

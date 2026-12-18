@@ -1,5 +1,5 @@
 # Gesture Control - dependencias del Sprint 1 (captura y visión artificial).
-# Versiones fijadas y verificadas con Python 3.12.
+# Versiones fijadas y verificadas con Python 3.11 y 3.12.
 # Las dependencias de sprints posteriores (PyAutoGUI, pycaw, comtypes, pywin32,
 # PyInstaller) se agregarán en el sprint que las necesite.
 
@@ -7,7 +7,9 @@ mediapipe==1.4.0
 # MediaPipe ya depende de opencv-contrib-python; se fija aquí la versión.
 # No instalar opencv-python a la vez: ambos paquetes proveen el módulo cv2.
 opencv-contrib-python==5.1.0.95
-numpy==2.5.5
+# numpy 2.5 exige Python 3.12; en 3.11 se usa la última 2.4.
+numpy==2.5.5; python_version >= "3.12"
+numpy==2.4.6; python_version < "3.12"
 # Solo QtCore/QtGui/QtWidgets: PySide6-Essentials evita descargar WebEngine y demás add-ons.
 PySide6-Essentials==6.12.1
 pytest==9.2.0

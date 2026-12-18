@@ -13,6 +13,16 @@ import argparse
 import logging
 import sys
 
+try:
+    import cv2  # noqa: F401
+    import mediapipe  # noqa: F401
+    import numpy  # noqa: F401
+except ImportError as exc:  # dependencias sin instalar o instalación incompleta
+    sys.exit(
+        f"Falta una dependencia ({exc.name}). Activa el entorno virtual y ejecuta:\n"
+        "    pip install -r requirements.txt"
+    )
+
 from app.application import setup_logging
 from app.settings import Settings
 from perception.camera_manager import list_cameras
