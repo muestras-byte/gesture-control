@@ -59,7 +59,8 @@ def default_registry() -> ActionRegistry:
         [NoAction(), CustomHotkeyAction(),
          ControlAction("arm_control", "Activar modo de control"),
          ControlAction("disarm_control", "Cancelar / detener control"),
-         ControlAction("toggle_control", "Alternar modo de control")]
+         ControlAction("toggle_control", "Alternar modo de control"),
+         ControlAction("pointer_toggle", "Modo puntero (mover el ratón con la mano)")]
         + windows_actions() + browser_actions() + multimedia_actions() + presentation_actions()
     ):
         reg.register(action)
@@ -111,6 +112,10 @@ class ActionRouter:
         self._recent: deque[float] = deque()
         self.history: deque[ExecutionRecord] = deque(maxlen=100)
         self._listeners: list[Callable[[ExecutionRecord], None]] = []
+        # Modo puntero: la mano mueve el ratón (ver recognition/pointer.py).
+        self.pointer_active = False
+        self._pointer_listeners: list[Callable[[bool], None]] = []
+        self._left_held = False
         self._lock = threading.RLock()
         self._log_lock = threading.Lock()
         self._threaded = threaded
@@ -142,6 +147,7 @@ class ActionRouter:
             self.mode = mode
             if mode == MODE_OBSERVE:
                 self.disarm()
+                self.set_pointer(False, "modo observación")
 
     def emergency_stop(self, reason: str = "parada de emergencia") -> None:
         with self._lock:
@@ -152,10 +158,81 @@ class ActionRouter:
                     self._queue.get_nowait()
                 except queue.Empty:
                     break
+        self.set_pointer(False, reason)
         log.warning("Acciones detenidas: %s", reason)
 
     def add_listener(self, callback: Callable[[ExecutionRecord], None]) -> None:
         self._listeners.append(callback)
+
+    def add_pointer_listener(self, callback: Callable[[bool], None]) -> None:
+        self._pointer_listeners.append(callback)
+
+    # ---------------------------------------------------------- modo puntero
+    def set_pointer(self, active: bool, reason: str = "",
+                    event: Optional[GestureEvent] = None) -> None:
+        """Activa o desactiva el modo puntero. Al salir suelta el botón si estaba presionado."""
+        with self._lock:
+            if active == self.pointer_active:
+                return
+            if not active and self._left_held:
+                try:
+                    self._context().input.mouse_up("left")
+                except Exception:  # noqa: BLE001 - soltar es lo mejor que se puede hacer
+                    log.warning("No se pudo soltar el botón del ratón", exc_info=True)
+                self._left_held = False
+            self.pointer_active = active
+            ev = event or GestureEvent("pointer", 1.0, "unknown", 0.0, "control", self._wall())
+            msg = "modo puntero activado" if active else "modo puntero desactivado"
+            self._record(ev, "pointer_toggle", "control", f"{msg} ({reason})" if reason else msg,
+                         self.profiles.active.profile_id)
+        for cb in self._pointer_listeners:
+            try:
+                cb(active)
+            except Exception:  # noqa: BLE001
+                log.exception("Error notificando el modo puntero")
+
+    def _on_pointer(self, event: GestureEvent) -> None:
+        """Mueve el ratón y hace clics. Se ejecuta en el hilo de procesamiento: es
+        inmediato (mover el cursor tarda menos de un milisegundo)."""
+        with self._lock:
+            if not self.pointer_active:
+                return
+            if self.mode != MODE_ACTIVE:
+                self.set_pointer(False, "modo observación")
+                return
+            d = event.data
+            profile = self.profiles.active.profile_id
+            try:
+                inp = self._context().input
+                if d.get("x") is not None:
+                    inp.move_to(float(d["x"]), float(d["y"]))
+                for name in d.get("events", ()):
+                    if name == "left_down":
+                        inp.mouse_down("left")
+                        self._left_held = True
+                    elif name == "left_up":
+                        inp.mouse_up("left")
+                        if self._left_held:
+                            self._record(event, "left_click", "executed",
+                                         "clic izquierdo con el puntero", profile)
+                        self._left_held = False
+                    elif name == "right_click":
+                        inp.click_button("right")
+                        self._record(event, "right_click", "executed",
+                                     "clic derecho con el puntero", profile)
+            except Exception as exc:  # noqa: BLE001
+                if is_failsafe_error(exc):
+                    self.emergency_stop("puntero en una esquina de la pantalla (failsafe)")
+                    return
+                log.exception("Error moviendo el puntero")
+                self._record(event, "pointer_toggle", "failed", f"error del puntero: {exc}", profile)
+                self.set_pointer(False, "error")
+                return
+            if self.require_arming:
+                self.arm()
+            if d.get("exit"):
+                self.set_pointer(False, "puño" if event.hand != "unknown" else "mano fuera de cámara",
+                                 event)
 
     def close(self) -> None:
         if self._worker is not None:
@@ -166,6 +243,9 @@ class ActionRouter:
     # -------------------------------------------------------------- eventos
     def on_event(self, event: GestureEvent) -> None:
         """Suscriptor del EventManager. Decide rápido; ejecuta en el hilo propio."""
+        if event.kind == "pointer":
+            self._on_pointer(event)
+            return
         with self._lock:
             profile = self.profiles.active.profile_id
             mapping = self.profiles.mapping_for(event.gesture_id)
@@ -219,6 +299,17 @@ class ActionRouter:
             self._execute(*job)
 
     def _control(self, event: GestureEvent, action: BaseAction, profile: str) -> None:
+        if action.action_id == "pointer_toggle":
+            if self.mode != MODE_ACTIVE:
+                self._record(event, action.action_id, "observed",
+                             "modo observación: activaría el modo puntero", profile)
+            elif self.require_arming and not self.armed:
+                self._record(event, action.action_id, "locked",
+                             "control desarmado: haz palma abierta para activarlo", profile)
+            else:
+                self.arm()
+                self.set_pointer(not self.pointer_active, "gesto", event)
+            return
         if action.action_id == "arm_control" or (
             action.action_id == "toggle_control" and not self.armed
         ):

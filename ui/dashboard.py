@@ -26,7 +26,7 @@ from engine.action_router import MODE_ACTIVE, ExecutionRecord
 from perception.landmark_processor import TrackingStatus
 from recognition.gesture_states import GestureState
 from ui.style import ACCENT, DANGER, MUTED, OK, WARN
-from ui.widgets import Card, page_header
+from ui.widgets import gesture_name, Card, page_header
 
 STATUS_NAMES = {
     "executed": ("Ejecutada", OK), "failed": ("Falló", DANGER), "observed": ("Observación", MUTED),
@@ -59,11 +59,16 @@ class Dashboard(QWidget):
         self.stop_actions_btn = QPushButton("Detener acciones")
         self.stop_actions_btn.setToolTip("Vuelve a modo observación y desarma el control")
         self.stop_actions_btn.clicked.connect(ctrl.emergency_stop)
+        self.pointer_btn = QPushButton("Modo puntero")
+        self.pointer_btn.setToolTip("La mano mueve el ratón. Pulgar+índice = clic (sostener para "
+                                    "arrastrar), pulgar+medio = clic derecho, puño = salir")
+        self.pointer_btn.clicked.connect(lambda: ctrl.set_pointer(not ctrl.pointer_active))
         self.profile_combo = QComboBox()
         self.profile_combo.setMinimumWidth(160)
         self.profile_combo.currentIndexChanged.connect(self._on_profile)
         row.addWidget(self.start_btn)
         row.addWidget(self.mode_btn)
+        row.addWidget(self.pointer_btn)
         row.addWidget(self.stop_actions_btn)
         row.addStretch(1)
         row.addWidget(QLabel("Perfil:"))
@@ -123,6 +128,7 @@ class Dashboard(QWidget):
         self.reload_profiles()
         ctrl.running_changed.connect(self._on_running)
         ctrl.mode_changed.connect(lambda _m: self._sync_mode())
+        ctrl.pointer_changed.connect(lambda _p: self._sync_mode())
         ctrl.frame_updated.connect(self._on_frame)
         ctrl.action_recorded.connect(self._on_record)
         self._on_running(False)
@@ -171,10 +177,18 @@ class Dashboard(QWidget):
                                  else "En modo observación no se ejecuta ninguna acción")
         self.mode_btn.style().unpolish(self.mode_btn)
         self.mode_btn.style().polish(self.mode_btn)
+        pointer = self.ctrl.pointer_active
+        self.pointer_btn.setText("Salir del puntero" if pointer else "Modo puntero")
+        self.pointer_btn.setObjectName("activeMode" if pointer else "")
+        self.pointer_btn.setEnabled(pointer or (active and self.ctrl.running))
+        self.pointer_btn.style().unpolish(self.pointer_btn)
+        self.pointer_btn.style().polish(self.pointer_btn)
         self._render_control()
 
     def _render_control(self) -> None:
-        if self.ctrl.mode != MODE_ACTIVE:
+        if self.ctrl.pointer_active:
+            self.c_control.set("● Puntero activo", DANGER)
+        elif self.ctrl.mode != MODE_ACTIVE:
             self.c_control.set("Observación", MUTED)
         elif self.ctrl.armed:
             self.c_control.set("● Armado", DANGER)
@@ -193,8 +207,7 @@ class Dashboard(QWidget):
             self.c_hand.set("No detectada" if r.status is not TrackingStatus.LOST else "Perdida", MUTED)
         self.c_fps.set(f"{r.fps:.0f}")
         if s.last_event is not None:
-            g = self.ctrl.gesture_config.get(s.last_event.gesture_id)
-            self.c_last.set(g.name if g else s.last_event.gesture_id)
+            self.c_last.set(gesture_name(self.ctrl.gesture_config, s.last_event.gesture_id))
         st = self.ctrl.stats
         self.s_recognized.setText(str(st.recognized))
         self.s_executed.setText(str(st.executed))
@@ -204,14 +217,13 @@ class Dashboard(QWidget):
 
     @Slot(object)
     def _on_record(self, rec: ExecutionRecord) -> None:
-        g = self.ctrl.gesture_config.get(rec.gesture_id)
         a = self.ctrl.router.registry.get(rec.action_id)
         status, color = STATUS_NAMES.get(rec.status, (rec.status, MUTED))
         if rec.status in ("executed", "failed") and rec.message:
             status = f"{status} · {rec.message}"
         self.table.insertRow(0)
         values = (datetime.fromtimestamp(rec.timestamp).strftime("%H:%M:%S"),
-                  g.name if g else rec.gesture_id, a.name if a else rec.action_id, status)
+                  gesture_name(self.ctrl.gesture_config, rec.gesture_id), a.name if a else rec.action_id, status)
         for col, text in enumerate(values):
             item = QTableWidgetItem(text)
             if col == 3:

@@ -18,10 +18,13 @@ es local: sin nube, sin cuentas y sin APIs externas.
 - Sprint 3: ejecuta acciones reales en Windows según el perfil activo
   (volumen, silencio, pestañas, Alt+Tab, clics, scroll, presentaciones, brillo)
   con modo observación, armado del control y parada de emergencia.
-- Sprint 4: ventana principal con Panel, Asignar gestos (catálogo de 54
+- Sprint 4: ventana principal con Panel, Asignar gestos (catálogo de 56
   funciones), Biblioteca de gestos, Ajustes, Diagnóstico e Historial; bandeja
   del sistema; configuración persistente; seguimiento más fluido (filtro One
   Euro); ejecutable de Windows sin consola.
+- Modo puntero (pedido de Juan, adelantado del roadmap 0.2): la mano mueve el
+  ratón como un láser; pulgar+índice = clic/arrastrar, pulgar+medio = clic
+  derecho, puño = salir. Se activa con índice extendido.
 
 ## Requisitos
 

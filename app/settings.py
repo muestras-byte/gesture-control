@@ -83,10 +83,21 @@ class AppBehavior:
 
 
 @dataclass
+class PointerSettings:
+    # Fracción de la imagen de la cámara que cubre toda la pantalla (menor = menos
+    # movimiento de mano para cruzar la pantalla, pero más sensible al temblor).
+    region: float = 0.6
+    # Filtro del cursor: estabilidad en reposo (Hz) y respuesta a la velocidad.
+    min_cutoff: float = 1.0
+    beta: float = 6.0
+
+
+@dataclass
 class Settings:
     camera: CameraSettings = field(default_factory=CameraSettings)
     tracking: TrackingSettings = field(default_factory=TrackingSettings)
     app: AppBehavior = field(default_factory=AppBehavior)
+    pointer: PointerSettings = field(default_factory=PointerSettings)
     # Cada cuántos segundos escribir una línea de rendimiento en el log.
     perf_log_interval_s: float = 5.0
     # Si se define, se registran las puntuaciones de gestos de cada fotograma.
@@ -200,6 +211,7 @@ _PERSISTED = {
                  "min_tracking_confidence"),
     "app": ("require_arming", "arm_timeout_s", "minimize_to_tray", "start_minimized",
             "start_with_windows", "tray_notice_shown"),
+    "pointer": ("region", "min_cutoff", "beta"),
 }
 
 

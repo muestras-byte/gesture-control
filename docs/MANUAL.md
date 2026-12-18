@@ -42,16 +42,39 @@ la cámara está encendida, el icono lleva un punto rojo.
 | Deslizar a izquierda / derecha | Mover la mano rápido de lado | Pestaña anterior / siguiente |
 | Mover arriba / abajo | Mover la mano rápido en vertical | Scroll |
 | Ondear | Saludar con la mano abierta | Cambiar aplicación (Alt+Tab) |
+| Índice extendido | Solo el índice estirado | Activar el modo puntero |
 | Puño | Mano cerrada | Nada (es la base de otros gestos) |
 
 Cambia de perfil (Default, Multimedia, Productivity, Presentation) en el
 selector "Perfil" del Panel.
 
-## 4. Asignar un gesto a otra acción
+## 4. Modo puntero: mover el ratón con la mano
+
+Funciona como el láser de unas gafas de realidad virtual: el cursor sigue a tu
+mano en tiempo real.
+
+1. Con las acciones activas y el control armado (palma abierta), haz **índice
+   extendido**, o pulsa **Modo puntero** en el Panel. La tarjeta "Control" dice
+   "Puntero activo".
+2. Mueve la mano: el cursor la sigue. Una zona en el centro de la cámara
+   (60 % por defecto) equivale a toda la pantalla, así que no hace falta
+   estirar el brazo.
+3. **Clic izquierdo**: toca el pulgar con la punta del **índice** y separa.
+   Si mantienes los dedos juntos y mueves la mano, **arrastras** (seleccionar
+   texto, mover ventanas o pestañas).
+4. **Clic derecho**: toca el pulgar con la punta del **dedo medio**.
+5. **Salir**: cierra la mano en **puño** durante medio segundo, pulsa "Salir
+   del puntero" o "Detener acciones", o saca la mano de la cámara 5 segundos.
+
+Mientras el puntero está activo, los demás gestos no hacen nada. Al hacer clic,
+el cursor se queda quieto un instante para que no se mueva del botón. Si el
+cursor tiembla o va lento, cambia "Modo puntero" en **Ajustes**.
+
+## 5. Asignar un gesto a otra acción
 
 1. Abre **Asignar gestos**.
 2. Elige el perfil que quieres editar.
-3. En la fila del gesto, abre la lista **Acción** y elige una de las 54
+3. En la fila del gesto, abre la lista **Acción** y elige una de las 56
    funciones, agrupadas por categoría: Control, Windows, Navegador, Edición,
    Multimedia y Presentación.
 4. Si la acción tiene parámetros (paso de volumen, cantidad de scroll), ajústalos
@@ -65,7 +88,7 @@ selector "Perfil" del Panel.
 Las perillas (volumen, brillo y scroll) solo se pueden asignar al gesto de
 pellizco con giro, y ese gesto solo acepta perillas.
 
-## 5. Ajustar la sensibilidad de los gestos
+## 6. Ajustar la sensibilidad de los gestos
 
 En **Biblioteca de gestos**:
 
@@ -76,18 +99,20 @@ En **Biblioteca de gestos**:
 
 Pulsa **Guardar cambios**; se aplican sin apagar la cámara.
 
-## 6. Ajustes
+## 7. Ajustes
 
 - **Cámara**: elige la cámara (botón "Buscar cámaras" con el reconocimiento
   detenido), la resolución y la vista espejo.
 - **Fluidez**: "Estabilidad en reposo" (menos temblor) y "Respuesta al
   movimiento" (menos retraso). Los valores recomendados son 1.5 y 8.
+- **Modo puntero**: área de la cámara que cubre la pantalla, estabilidad y
+  respuesta del cursor.
 - **Seguridad**: exigir armado y tiempo de desarmado automático.
 - **Aplicación**: seguir en la bandeja al cerrar, abrir minimizada e iniciar
   con Windows. Al iniciar con Windows la app queda en la bandeja **con la
   cámara apagada**.
 
-## 7. Detener todo de inmediato
+## 8. Detener todo de inmediato
 
 Cualquiera de estas opciones detiene las acciones y desarma el control:
 
@@ -99,13 +124,13 @@ Cualquiera de estas opciones detiene las acciones y desarma el control:
 
 **Detener cámara** (Panel o bandeja) apaga la webcam al momento.
 
-## 8. Segundo plano y salida
+## 9. Segundo plano y salida
 
 - Cerrar la ventana con la X la deja trabajando en la bandeja (la primera vez
   se muestra un aviso). Doble clic en el icono la vuelve a abrir.
 - **Salir** en el menú de la bandeja apaga la cámara y termina el proceso.
 
-## 9. Diagnóstico e historial
+## 10. Diagnóstico e historial
 
 - **Diagnóstico** muestra la cámara con los 21 puntos de la mano, FPS,
   latencia y la puntuación de cada postura. Úsalo para revisar la luz y el
@@ -113,7 +138,7 @@ Cualquiera de estas opciones detiene las acciones y desarma el control:
 - **Historial** lista todos los gestos y acciones de la sesión, con filtro por
   resultado, y abre la carpeta de registros.
 
-## 10. Problemas frecuentes
+## 11. Problemas frecuentes
 
 | Problema | Solución |
 |---|---|

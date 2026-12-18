@@ -10,7 +10,7 @@ import json
 import logging
 import threading
 from collections import deque
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable
 
@@ -27,6 +27,7 @@ class GestureEvent:
     timestamp: float        # time.time() del evento
     event: str = "gesture_detected"
     value: float = 0.0      # gestos continuos: pasos de la perilla (+ derecha, - izquierda)
+    data: dict = field(default_factory=dict)   # modo puntero: x, y, botones, eventos
 
     def to_dict(self) -> dict:
         d = asdict(self)
@@ -74,6 +75,8 @@ class EventLogWriter:
         self._lock = threading.Lock()
 
     def __call__(self, event: GestureEvent) -> None:
+        if event.kind == "pointer" and not event.data.get("events"):
+            return  # los movimientos del puntero no se registran, solo los clics
         line = json.dumps(event.to_dict(), ensure_ascii=False)
         with self._lock, open(self.path, "a", encoding="utf-8") as fh:
             fh.write(line + "\n")

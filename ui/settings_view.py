@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 
 from app import autostart
 from app.controller import AppController
-from app.settings import AppBehavior, CameraSettings, TrackingSettings
+from app.settings import AppBehavior, CameraSettings, PointerSettings, TrackingSettings
 from perception.camera_manager import list_cameras
 from ui.style import OK, WARN
 from ui.widgets import page_header
@@ -110,6 +110,30 @@ class SettingsPage(QWidget):
         f.addRow("Confianza de detección de mano:", self.det_conf)
         lay.addWidget(flu)
 
+        # Puntero
+        ptr = QGroupBox("Modo puntero")
+        f = QFormLayout(ptr)
+        self.p_region = QSpinBox()
+        self.p_region.setRange(30, 100)
+        self.p_region.setSuffix(" %")
+        f.addRow("Área de la cámara para toda la pantalla:", self.p_region)
+        f.addRow(_note("Menor = basta mover poco la mano para cruzar la pantalla (más rápido, "
+                       "pero se nota más el temblor). Recomendado: 60 %."))
+        self.p_cutoff = QDoubleSpinBox()
+        self.p_cutoff.setRange(0.2, 5.0)
+        self.p_cutoff.setSingleStep(0.1)
+        self.p_cutoff.setDecimals(1)
+        f.addRow("Estabilidad del cursor:", self.p_cutoff)
+        self.p_beta = QDoubleSpinBox()
+        self.p_beta.setRange(0.0, 30.0)
+        self.p_beta.setSingleStep(1.0)
+        self.p_beta.setDecimals(1)
+        f.addRow("Respuesta del cursor:", self.p_beta)
+        f.addRow(_note("Estabilidad más baja = cursor más quieto para apuntar a botones pequeños. "
+                       "Respuesta más alta = sigue más rápido los movimientos largos. "
+                       "Recomendado: 1.0 y 6. Se aplican al volver a iniciar el reconocimiento."))
+        lay.addWidget(ptr)
+
         # Seguridad
         sec = QGroupBox("Seguridad")
         f = QFormLayout(sec)
@@ -137,7 +161,8 @@ class SettingsPage(QWidget):
         f.addRow(_note("La cámara nunca se enciende sola: siempre debes pulsar «Iniciar reconocimiento»."))
         lay.addWidget(app)
         lay.addStretch(1)
-        for w in (self.res_combo, self.min_cutoff, self.beta, self.det_conf, self.arm_timeout):
+        for w in (self.res_combo, self.min_cutoff, self.beta, self.det_conf, self.arm_timeout,
+                  self.p_region, self.p_cutoff, self.p_beta):
             w.setMaximumWidth(180)
 
         bottom = QHBoxLayout()
@@ -170,6 +195,9 @@ class SettingsPage(QWidget):
         self.det_conf.setValue(s.tracking.min_detection_confidence)
         self.require_arming.setChecked(s.app.require_arming)
         self.arm_timeout.setValue(int(s.app.arm_timeout_s))
+        self.p_region.setValue(int(round(s.pointer.region * 100)))
+        self.p_cutoff.setValue(s.pointer.min_cutoff)
+        self.p_beta.setValue(s.pointer.beta)
         self.to_tray.setChecked(s.app.minimize_to_tray)
         self.start_min.setChecked(s.app.start_minimized)
         self.autostart.setChecked(autostart.is_enabled() if autostart.is_supported()
@@ -183,7 +211,10 @@ class SettingsPage(QWidget):
         self.camera_combo.setCurrentIndex(max(self.camera_combo.findData(current), 0))
 
     def _defaults(self) -> None:
-        cam, trk, app = CameraSettings(), TrackingSettings(), AppBehavior()
+        cam, trk, app, ptr = CameraSettings(), TrackingSettings(), AppBehavior(), PointerSettings()
+        self.p_region.setValue(int(round(ptr.region * 100)))
+        self.p_cutoff.setValue(ptr.min_cutoff)
+        self.p_beta.setValue(ptr.beta)
         self.res_combo.setCurrentIndex(max(self.res_combo.findData((cam.width, cam.height)), 0))
         self.mjpg.setChecked(cam.fourcc == "MJPG")
         self.mirror.setChecked(trk.mirror)
@@ -206,6 +237,9 @@ class SettingsPage(QWidget):
         s.tracking.min_detection_confidence = self.det_conf.value()
         s.app.require_arming = self.require_arming.isChecked()
         s.app.arm_timeout_s = float(self.arm_timeout.value())
+        s.pointer.region = self.p_region.value() / 100.0
+        s.pointer.min_cutoff = self.p_cutoff.value()
+        s.pointer.beta = self.p_beta.value()
         s.app.minimize_to_tray = self.to_tray.isChecked()
         s.app.start_minimized = self.start_min.isChecked()
         msg = "Guardado."

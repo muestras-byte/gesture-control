@@ -14,7 +14,7 @@ GESTURE_HELP = {
     "two_fingers": "Índice y medio estirados (V); los demás recogidos.",
     "thumb_up": "Puño con el pulgar hacia arriba.",
     "thumb_down": "Puño con el pulgar hacia abajo.",
-    "index_pointing": "Solo el índice estirado.",
+    "index_pointing": "Solo el índice estirado (activa el modo puntero).",
     "ok_sign": "Aro entre pulgar e índice; medio, anular y meñique estirados.",
     "swipe_left": "Mover la mano rápido hacia tu izquierda.",
     "swipe_right": "Mover la mano rápido hacia tu derecha.",
@@ -23,6 +23,14 @@ GESTURE_HELP = {
     "wave": "Mano abierta moviéndose de lado a lado (saludo).",
     "knob_rotate": "Pellizco sostenido y girar la mano: derecha sube, izquierda baja.",
 }
+
+EXTRA_NAMES = {"pointer": "Puntero", "-": "-"}
+
+
+def gesture_name(config, gesture_id: str) -> str:
+    g = config.get(gesture_id)
+    return g.name if g else EXTRA_NAMES.get(gesture_id, gesture_id)
+
 
 TYPE_NAMES = {"static": "Posición", "dynamic": "Movimiento", "sequence": "Secuencia",
               "continuous": "Continuo"}

@@ -29,6 +29,7 @@ from recognition.dynamic_gestures import (
     KnobTracker,
 )
 from recognition.gesture_classifier import FrameClassification, GestureClassifier
+from recognition.pointer import PointerParams, PointerTracker
 from recognition.gesture_states import GestureState, GestureStateMachine, RejectReason
 from recognition.static_gestures import StaticGestureRecognizer
 
@@ -93,6 +94,7 @@ class GestureEngine:
         events: Optional[EventManager] = None,
         mirrored: bool = True,
         wall_clock: Callable[[], float] = time.time,
+        pointer_params: Optional[PointerParams] = None,
     ) -> None:
         self.config = config
         self.events = events or EventManager()
@@ -129,6 +131,12 @@ class GestureEngine:
         self._wave_window_ms = dyn_params.wave_window_ms
         self._pending_swipe: Optional[_PendingSwipe] = None
         self._wave_until = 0.0
+        # Modo puntero (lo activa el ActionRouter mediante set_pointer_mode).
+        self.pointer = PointerTracker(pointer_params, mirrored=mirrored)
+        self.pointer_mode = False
+        self._pointer_request: Optional[bool] = None
+        self.pointer_lost_exit_ms = 5000.0
+        self._pointer_lost_since: Optional[float] = None
         self._issue: Optional[tuple[str, str]] = None
         self._handedness: Optional[str] = None
         self._last: Optional[FrameClassification] = None
@@ -141,6 +149,7 @@ class GestureEngine:
         self.classifier.reset_motion()
         self.cooldown.reset()
         self.knob.reset()
+        self.pointer.reset()
         self._pending_pinch = None
         self._pending_swipe = None
         self._wave_until = 0.0
@@ -157,6 +166,12 @@ class GestureEngine:
         try:
             self._flush_pending_pinch(now_ms, emitted)
             self._flush_pending_swipe(now_ms, emitted, force=not hands)
+            req, self._pointer_request = self._pointer_request, None
+            if req is not None:
+                self.set_pointer_mode(req)
+            if self.pointer_mode:
+                self._update_pointer(hands, image_size, now_ms, emitted)
+                return emitted
             if not hands:
                 self.machine.hand_lost()
                 self.classifier.reset_motion()
@@ -190,6 +205,60 @@ class GestureEngine:
         finally:
             self.stats.frames += 1
             self.stats.total_ms += (time.perf_counter() - t0) * 1000.0
+
+    # --------------------------------------------------------- modo puntero
+    def request_pointer_mode(self, active: bool) -> None:
+        """Seguro desde cualquier hilo: se aplica en el siguiente fotograma."""
+        self._pointer_request = active
+
+    def set_pointer_mode(self, active: bool) -> None:
+        """Llamado desde el hilo de procesamiento (vía el router)."""
+        if active == self.pointer_mode:
+            return
+        self.pointer_mode = active
+        self.pointer.reset()
+        self.knob.reset()
+        self._pending_pinch = None
+        self._pending_swipe = None
+        self._pointer_lost_since = None
+        self.classifier.reset_motion()
+        # La postura con la que se entra o se sale (índice, puño) no se dispara.
+        cls = self._last
+        self.machine.reset()
+        if cls is not None and cls.static.gesture_id:
+            self.machine.latch(cls.static.gesture_id, self._now_ms)
+
+    def _publish_pointer(self, hand: str, data: dict, emitted: list[GestureEvent]) -> None:
+        event = GestureEvent("pointer", 1.0, hand, 0.0, "pointer", self._wall(), data=data)
+        emitted.append(event)
+        self.events.publish(event)
+
+    def _update_pointer(self, hands: list[HandLandmarks], image_size: tuple[int, int],
+                        now: float, emitted: list[GestureEvent]) -> None:
+        if not hands:
+            released = self.pointer.release_all()
+            if self._pointer_lost_since is None:
+                self._pointer_lost_since = now
+            lost_long = now - self._pointer_lost_since >= self.pointer_lost_exit_ms
+            if released or lost_long:
+                self._publish_pointer("unknown", {"events": released, "exit": lost_long}, emitted)
+            self.machine.hand_lost()
+            self.classifier.reset_motion()
+            self._last = None
+            return
+        self._pointer_lost_since = None
+        hand = hands[0]
+        w, h = image_size
+        cls = self.classifier.classify(hand, now, w / h if h else 4 / 3)
+        self._last = cls
+        fist = self.config.get("fist")
+        is_fist = (cls.static.gesture_id == "fist"
+                   and cls.static.confidence >= (fist.min_confidence if fist else 0.6))
+        f = self.pointer.update(hand, now, is_fist)
+        self.machine.state = GestureState.TRACKING
+        label = hand.handedness.lower() if hand.handedness else "unknown"
+        self._publish_pointer(label, {"x": f.x, "y": f.y, "left": f.left, "right": f.right,
+                                      "events": f.events, "exit": f.exit}, emitted)
 
     @property
     def last_classification(self) -> Optional[FrameClassification]:

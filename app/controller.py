@@ -48,6 +48,7 @@ class AppController(QObject):
     frame_updated = Signal(object)      # FrameUpdate (último disponible)
     running_changed = Signal(bool)
     mode_changed = Signal(str)
+    pointer_changed = Signal(bool)
     action_recorded = Signal(object)    # ExecutionRecord
     error = Signal(str)
 
@@ -67,11 +68,14 @@ class AppController(QObject):
         self._internal_error.connect(self._on_processing_error, Qt.QueuedConnection)
         self._internal_record.connect(self.action_recorded.emit, Qt.QueuedConnection)
         self.action_recorded.connect(self.count_record)
+        self._internal_pointer.connect(self.pointer_changed.emit, Qt.QueuedConnection)
+        self.router.add_pointer_listener(self._on_pointer_mode)
 
     # Señales internas para cruzar de los hilos de trabajo al hilo de la interfaz.
     _internal_update = Signal()
     _internal_error = Signal(str)
     _internal_record = Signal(object)
+    _internal_pointer = Signal(bool)
 
     # ------------------------------------------------------------- estado
     @property
@@ -85,6 +89,22 @@ class AppController(QObject):
     @property
     def armed(self) -> bool:
         return self.router.armed
+
+    @property
+    def pointer_active(self) -> bool:
+        return self.router.pointer_active
+
+    def set_pointer(self, active: bool) -> None:
+        """Botón de la interfaz. Entrar exige acciones activas y la cámara encendida."""
+        if active and (not self.running or self.router.mode != MODE_ACTIVE):
+            return
+        self.router.set_pointer(active, "botón de la interfaz")
+
+    def _on_pointer_mode(self, active: bool) -> None:
+        engine = self.engine
+        if engine is not None:
+            engine.request_pointer_mode(active)
+        self._internal_pointer.emit(active)
 
     # ------------------------------------------------------------ control
     def start(self) -> bool:
@@ -109,6 +129,7 @@ class AppController(QObject):
 
     def stop(self) -> None:
         """Apaga la cámara de inmediato (también sirve como pausa)."""
+        self.router.set_pointer(False, "cámara apagada")
         proc, self._processor = self._processor, None
         if proc is not None:
             proc.stop()
@@ -135,6 +156,7 @@ class AppController(QObject):
         if self.engine is not None:
             engine = build_engine(self.settings, config)
             engine.events.subscribe(self.router.on_event)
+            engine.set_pointer_mode(self.router.pointer_active)
             self.engine = engine
 
     def apply_settings(self) -> None:

@@ -43,7 +43,7 @@
       "enabled": true
     },
     "index_pointing": {
-      "action": "none",
+      "action": "pointer_toggle",
       "params": {},
       "enabled": true
     },

@@ -24,7 +24,7 @@ from app.settings import logs_dir
 from engine.action_router import ExecutionRecord
 from ui.dashboard import STATUS_NAMES
 from ui.style import MUTED
-from ui.widgets import page_header
+from ui.widgets import gesture_name, page_header
 
 MAX_ROWS = 2000
 
@@ -82,13 +82,12 @@ class ActivityLogPage(QWidget):
         return wanted is None or rec.status == wanted
 
     def _insert(self, rec: ExecutionRecord) -> None:
-        g = self.ctrl.gesture_config.get(rec.gesture_id)
         a = self.ctrl.router.registry.get(rec.action_id)
         status, color = STATUS_NAMES.get(rec.status, (rec.status, MUTED))
         if rec.message:
             status = f"{status} · {rec.message}"
         values = (datetime.fromtimestamp(rec.timestamp).strftime("%H:%M:%S"), rec.profile,
-                  g.name if g else rec.gesture_id,
+                  gesture_name(self.ctrl.gesture_config, rec.gesture_id),
                   a.name if a else rec.action_id, status)
         self.table.insertRow(0)
         for col, text in enumerate(values):

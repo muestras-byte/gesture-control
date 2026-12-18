@@ -91,11 +91,17 @@ def build_engine(settings: Settings, config=None):
         logging.getLogger(__name__).warning("No se pudo abrir el registro de eventos", exc_info=True)
     log = logging.getLogger("gesture_control.events")
     events.subscribe(
-        lambda e: log.info("gesto=%s conf=%.2f mano=%s dur=%dms",
-                           e.gesture_id, e.confidence, e.hand, e.duration_ms)
+        lambda e: None if e.kind == "pointer" else log.info(
+            "gesto=%s conf=%.2f mano=%s dur=%dms", e.gesture_id, e.confidence, e.hand,
+            e.duration_ms)
     )
+    from recognition.pointer import PointerParams
+
+    ps = settings.pointer
     return GestureEngine(config or load_gesture_config(), events,
-                         mirrored=settings.tracking.mirror)
+                         mirrored=settings.tracking.mirror,
+                         pointer_params=PointerParams(region=ps.region, min_cutoff=ps.min_cutoff,
+                                                      beta=ps.beta))
 
 
 def build_router(settings: Settings):

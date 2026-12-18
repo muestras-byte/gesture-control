@@ -36,6 +36,23 @@ class PyAutoGUIInput:
     def scroll(self, amount: int) -> None:
         self._pg.scroll(amount)
 
+    # ------------------------------------------------------- modo puntero
+    def move_to(self, x: float, y: float) -> None:
+        w, h = self._pg.size()
+        # A 1 px del borde: las esquinas exactas disparan el FAILSAFE.
+        px = min(max(int(round(x * (w - 1))), 1), w - 2)
+        py = min(max(int(round(y * (h - 1))), 1), h - 2)
+        self._pg.moveTo(px, py, _pause=False)
+
+    def mouse_down(self, button: str = "left") -> None:
+        self._pg.mouseDown(button=button, _pause=False)
+
+    def mouse_up(self, button: str = "left") -> None:
+        self._pg.mouseUp(button=button, _pause=False)
+
+    def click_button(self, button: str = "left") -> None:
+        self._pg.click(button=button, _pause=False)
+
 
 def is_failsafe_error(exc: BaseException) -> bool:
     return type(exc).__name__ == "FailSafeException"
@@ -74,6 +91,16 @@ class ScrollAction(BaseAction):
         return ActionResult(True, f"scroll {'arriba' if self.direction > 0 else 'abajo'} {amount}")
 
 
+class RightClickAction(BaseAction):
+    action_id = "right_click"
+    name = "Clic derecho"
+    category = "windows"
+
+    def execute(self, ctx, params):
+        self._input(ctx).click_button("right")
+        return ActionResult(True, "clic derecho en la posición actual del puntero")
+
+
 class ScrollKnobAction(BaseAction):
     """Perilla de scroll: girar a la derecha baja la página, a la izquierda la sube."""
 
@@ -98,6 +125,7 @@ def windows_actions() -> list[BaseAction]:
     return [
         ClickAction("left_click", "Clic izquierdo", 1),
         ClickAction("double_click", "Doble clic", 2),
+        RightClickAction(),
         ScrollAction("scroll_up", "Scroll hacia arriba", +1),
         ScrollAction("scroll_down", "Scroll hacia abajo", -1),
         ScrollKnobAction(),

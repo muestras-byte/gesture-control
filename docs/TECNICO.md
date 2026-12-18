@@ -39,9 +39,28 @@ Un desplazamiento horizontal con la mano abierta espera `open_swipe_hold_ms`
 (wave) y no se emite ningún desplazamiento hasta que termine la ventana del
 ondeamiento. Con la mano en otra postura el desplazamiento sale de inmediato.
 
+## Modo puntero
+
+- `recognition/pointer.py` (`PointerTracker`): posición = centro de la palma
+  (muñeca + nudillos de índice, medio y meñique), que casi no se mueve al
+  pellizcar. Un área central de la imagen (`PointerSettings.region`) se proyecta
+  sobre la pantalla; filtro One Euro propio, zona muerta y congelado de 180 ms
+  al iniciar un clic. Clic izquierdo pulgar-índice con histéresis (presionar
+  0.28, soltar 0.42 palmas) y arrastre mientras siga cerrado; clic derecho
+  pulgar-medio. Un dedo recogido (punta a menos de 0.95 palmas de la muñeca)
+  nunca hace clic. Salida: puño 600 ms o 5 s sin mano.
+- `GestureEngine`: con `pointer_mode` solo publica eventos `kind="pointer"`
+  (`data`: x, y, botones, eventos, exit). `request_pointer_mode()` es seguro
+  desde cualquier hilo.
+- `ActionRouter`: acción de control `pointer_toggle` (exige acciones activas y
+  armado). Los movimientos se ejecutan en el hilo de procesamiento (moverse
+  tarda < 1 ms); solo los clics se registran. Parada de emergencia, modo
+  observación, apagar la cámara o un error sacan del modo y sueltan el botón.
+  El cursor se limita a 1 px del borde para no disparar el FAILSAFE.
+
 ## Catálogo de acciones
 
-`engine/action_router.default_registry()` registra 54 acciones (`ids()`), cada
+`engine/action_router.default_registry()` registra 56 acciones (`ids()`), cada
 una con `action_id`, `name`, `category`, `default_params`, `requires_arming` y
 `continuous`. Las acciones continuas (perillas) reciben `params["value"]` con
 los pasos de giro; el router rechaza combinar una acción continua con un gesto
