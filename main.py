@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 
 try:
@@ -88,7 +89,11 @@ def main(argv: list[str] | None = None) -> int:
 
             ctrl.score_logger = ScoreLogger(settings.diagnostics_path)
 
-    return run_app(settings, minimized=args.minimized, controller_hook=hook)
+    code = run_app(settings, minimized=args.minimized, controller_hook=hook)
+    # La cámara ya se liberó en run_app. Si algún hilo quedara bloqueado (por
+    # ejemplo un driver de cámara que no responde), no dejar el proceso vivo.
+    logging.shutdown()
+    os._exit(code)
 
 
 if __name__ == "__main__":

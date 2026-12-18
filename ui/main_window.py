@@ -137,17 +137,21 @@ class MainWindow(QMainWindow):
                 app.tray_notice_shown = True
                 save_settings(self.ctrl.settings)
             return
+        event.accept()
+        self.quit_app()
+
+    def quit_app(self) -> None:
+        """Salir completamente: apaga la cámara, detiene acciones y cierra el proceso.
+
+        No depende de close(): con la ventana oculta en la bandeja, close() no
+        genera closeEvent y el proceso (con la cámara) seguía vivo.
+        """
         self._quitting = True
         self.ctrl.shutdown()
         if self.tray is not None:
             self.tray.hide()
-        event.accept()
+        self.hide()
         QApplication.instance().quit()
-
-    def quit_app(self) -> None:
-        """Salir completamente: apaga la cámara, detiene acciones y cierra el proceso."""
-        self._quitting = True
-        self.close()
 
 
 def run_app(settings: Settings, minimized: bool = False, controller_hook=None) -> int:
@@ -155,7 +159,13 @@ def run_app(settings: Settings, minimized: bool = False, controller_hook=None) -
     app.setApplicationName(APP_NAME)
     app.setStyleSheet(STYLESHEET)
     app.setQuitOnLastWindowClosed(False)
+    lock = _single_instance_lock()
+    if lock is None:
+        QMessageBox.information(None, APP_NAME, "Gesture Control ya está abierto. Búscalo en la "
+                                "bandeja del sistema, junto al reloj.")
+        return 0
     ctrl = AppController(settings)
+    app.aboutToQuit.connect(ctrl.shutdown)  # cierre de sesión de Windows, etc.
     if controller_hook is not None:
         controller_hook(ctrl)
     win = MainWindow(ctrl)
@@ -165,6 +175,21 @@ def run_app(settings: Settings, minimized: bool = False, controller_hook=None) -
     else:
         win.tray.notify(APP_NAME, "Gesture Control está en la bandeja. La cámara está apagada.")
     code = app.exec()
-    if not win._quitting:  # p. ej. cierre de sesión de Windows
-        ctrl.shutdown()
+    ctrl.shutdown()
+    lock.unlock()
     return code
+
+
+def _single_instance_lock():
+    """Evita dos copias abiertas peleando por la cámara."""
+    from PySide6.QtCore import QLockFile
+
+    from app.settings import user_data_dir
+
+    path = user_data_dir()
+    path.mkdir(parents=True, exist_ok=True)
+    lock = QLockFile(str(path / "gesture_control.lock"))
+    lock.setStaleLockTime(0)
+    if not lock.tryLock(200):
+        return None
+    return lock

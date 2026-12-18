@@ -126,3 +126,13 @@ def test_controller_delivers_frames_and_hot_swaps_engine(app_env):
     old = ctrl.engine
     ctrl.update_gesture_config(ctrl.gesture_config)
     assert ctrl.engine is not old              # nuevo motor sin apagar la cámara
+
+
+def test_quit_from_tray_with_hidden_window_shuts_down(app_env):
+    """Bug real: con la ventana oculta en la bandeja, Salir no apagaba la cámara."""
+    _, ctrl, win, _ = app_env
+    stopped = []
+    ctrl.stop = lambda: stopped.append(True)   # simula la cámara encendida
+    win.hide()
+    win.quit_app()
+    assert stopped and ctrl._shut_down

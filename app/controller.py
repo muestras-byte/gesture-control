@@ -144,6 +144,10 @@ class AppController(QObject):
         self.router.arm_timeout_s = self.settings.app.arm_timeout_s
 
     def shutdown(self) -> None:
+        """Apaga todo. Se puede llamar varias veces."""
+        if getattr(self, "_shut_down", False):
+            return
+        self._shut_down = True
         self.stop()
         self.router.emergency_stop("cierre de la aplicación")
         self.router.close()
