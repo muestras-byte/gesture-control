@@ -15,9 +15,12 @@ from recognition.motion_detector import MotionHistory, palm_center
 from recognition.static_gestures import (
     STATIC_GESTURES,
     StaticGestureRecognizer,
+    HandFeatures,
     StaticResult,
     compute_features,
+    image_points,
 )
+from recognition.dynamic_gestures import hand_roll_deg
 
 
 @dataclass(frozen=True)
@@ -27,6 +30,8 @@ class FrameClassification:
     speed: float                  # alturas de fotograma por segundo
     moving: bool
     openness: float               # extensión media de los cuatro dedos
+    features: HandFeatures
+    roll_deg: float               # giro de la mano (para la perilla)
 
 
 class GestureClassifier:
@@ -61,7 +66,8 @@ class GestureClassifier:
         else:
             static = self.static.from_features(features)
         dynamic = self.dynamic.recognize(self.motion, openness) if len(self.motion) >= 4 else None
-        return FrameClassification(static, dynamic, speed, moving, openness)
+        roll = hand_roll_deg(image_points(hand, aspect), self.mirrored)
+        return FrameClassification(static, dynamic, speed, moving, openness, features, roll)
 
 
 __all__ = ["GestureClassifier", "FrameClassification", "STATIC_GESTURES"]

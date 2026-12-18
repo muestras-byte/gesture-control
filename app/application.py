@@ -92,3 +92,22 @@ def build_engine(settings: Settings, config=None):
     )
     return GestureEngine(config or load_gesture_config(), events,
                          mirrored=settings.tracking.mirror)
+
+
+def build_router(settings: Settings):
+    """ActionRouter con perfiles y registro de ejecuciones en logs/actions.jsonl."""
+    from app.settings import PROJECT_ROOT, user_data_dir
+    from engine.action_router import ActionRouter, default_registry, windows_context
+    from engine.profile_manager import ProfileManager
+
+    profiles = ProfileManager(
+        PROJECT_ROOT / "profiles",
+        user_data_dir() / "profiles",
+        user_data_dir() / "settings.json",
+    )
+    return ActionRouter(
+        default_registry(),
+        profiles,
+        windows_context,
+        log_path=logs_dir() / "actions.jsonl",
+    )

@@ -4,14 +4,17 @@ Aplicación de escritorio para Windows que permitirá controlar el computador co
 gestos de la mano detectados por una webcam convencional. Todo el procesamiento
 es local: sin nube, sin cuentas y sin APIs externas.
 
-**Estado actual: Sprint 2, motor de reconocimiento.**
+**Estado actual: Sprint 3, control de Windows.**
 
 - Sprint 1 (validado): la aplicación abre la webcam, sigue una mano con
   MediaPipe Hand Landmarker, obtiene los 21 landmarks y los muestra en un visor
   de desarrollo con FPS y estado de seguimiento.
 - Sprint 2: convierte los landmarks en gestos estáticos y dinámicos, con
   máquina de estados, umbrales de confianza y cooldown, y publica eventos
-  normalizados. **Todavía no ejecuta acciones en Windows** (Sprint 3).
+  normalizados.
+- Sprint 3: ejecuta acciones reales en Windows según el perfil activo
+  (volumen, silencio, pestañas, Alt+Tab, clics, scroll, presentaciones, brillo)
+  con modo observación, armado del control y parada de emergencia.
 
 ## Requisitos
 
@@ -169,6 +172,72 @@ El informe muestra eventos por gesto, confianza media, tasa de detección y
 eventos inesperados (posibles falsos positivos). Repite la sesión con distinta
 luz y distancia antes de dar un umbral por bueno.
 
+## Acciones y perfiles (Sprint 3)
+
+### Seguridad: cómo se activan las acciones
+
+1. Al abrir el programa está en **modo observación**: muestra qué haría cada
+   gesto, pero no ejecuta nada.
+2. El botón **Activar acciones** pasa al modo activo.
+3. Aun así, las acciones solo se ejecutan con el **control armado**:
+   - **Palma abierta** arma el control.
+   - **Puño** lo desarma y cancela lo pendiente.
+   - Se desarma solo tras 15 segundos sin acciones.
+4. **Detener acciones** (o llevar el puntero a una esquina de la pantalla)
+   vuelve al modo observación de inmediato.
+5. Como máximo 4 acciones por segundo. Ningún gesto ejecuta comandos de
+   consola; los atajos solo admiten teclas de una lista permitida.
+
+Las acciones de teclado van a la ventana que tenga el foco. Para probarlas,
+deja el visor abierto a un lado y haz clic en la ventana destino (navegador,
+PowerPoint...). La cámara sigue funcionando aunque el visor no tenga el foco.
+
+### Perilla de volumen y brillo
+
+Pellizca (pulgar con índice) y, **sin soltar**, gira la mano como si giraras
+una perilla: hacia tu derecha sube y hacia tu izquierda baja. Hay una zona
+muerta de 15° antes de empezar y cada 8° es un paso (2 % de volumen o 3 % de
+brillo). Si giras, el pellizco no produce clic; un pellizco sin giro hace clic
+al soltarlo.
+
+El brillo usa `screen-brightness-control`: funciona en pantallas de portátil y
+en monitores externos con DDC/CI activado en su menú. Si tu pantalla no lo
+admite, la acción aparece como "falló" en la actividad.
+
+### Perfiles de fábrica
+
+| Gesto | Default | Multimedia | Productivity | Presentation |
+|---|---|---|---|---|
+| Palma abierta | Armar control | Armar control | Armar control | Armar control |
+| Puño | Desarmar | Desarmar | Desarmar | Desarmar |
+| Pellizco | Clic izquierdo | Reproducir/pausar | Clic izquierdo | Diapositiva siguiente |
+| Doble pellizco | Doble clic | Silenciar | Doble clic | Diapositiva anterior |
+| Pellizco + giro | Perilla de volumen | Perilla de volumen | Perilla de brillo | - |
+| Dos dedos | Pestaña siguiente | Silenciar | Ctrl+W | Iniciar presentación (F5) |
+| Pulgar arriba / abajo | Volumen +/- 5 % | Volumen +/- 5 % | Adelante / atrás | - / Terminar (Esc) |
+| Desplazamiento izq. / der. | Pestaña anterior / siguiente | Pista anterior / siguiente | Pestaña anterior / siguiente | Diapositiva siguiente / anterior |
+| Movimiento arriba / abajo | Scroll | Volumen +/- 10 % | Scroll | - |
+| Ondeamiento | Alt+Tab | - | Alt+Tab | - |
+
+Los perfiles están en `profiles/*.json`. Para cambiar una asignación sin tocar
+el código, copia el perfil a `%LOCALAPPDATA%\GestureControl\profiles\` y
+edítalo; esa copia tiene prioridad. Ejemplo de asignación:
+
+```json
+"two_fingers": {"action": "hotkey", "params": {"keys": ["ctrl", "c"]}, "enabled": true}
+```
+
+Acciones disponibles: `none`, `arm_control`, `disarm_control`,
+`toggle_control`, `left_click`, `double_click`, `scroll_up`, `scroll_down`
+(`amount`), `alt_tab`, `show_desktop`, `next_tab`, `prev_tab`, `browser_back`,
+`browser_forward`, `volume_up`, `volume_down` (`step`), `mute_toggle`,
+`play_pause`, `next_track`, `prev_track`, `volume_knob`, `brightness_knob`
+(`step`), `next_slide`, `prev_slide`, `start_presentation`,
+`end_presentation` y `hotkey` (`keys`).
+
+El perfil activo se guarda en `%LOCALAPPDATA%\GestureControl\settings.json`
+y cada ejecución se registra en `logs\actions.jsonl`.
+
 ## Arquitectura
 
 ```
@@ -191,7 +260,13 @@ GestureEngine        engine/gesture_engine.py       (Sprint 2, mismo hilo de pro
   ├─ GestureStateMachine recognition/gesture_states.py
   ├─ CooldownManager     engine/cooldown_manager.py
   └─ EventManager        engine/event_manager.py   -> GestureEvent -> suscriptores
-  │                                                   (registro JSONL; en el Sprint 3, ActionRouter)
+  │
+  ▼
+ActionRouter         engine/action_router.py        (Sprint 3, hilo "action-router")
+  ├─ ProfileManager  engine/profile_manager.py      perfil activo: gesto -> acción
+  ├─ acciones        actions/*.py                   BaseAction + backends PyAutoGUI, pycaw, brillo
+  └─ registro        logs/actions.jsonl
+  │
   │  señal Qt (solo el resultado más reciente)
   ▼
 DebugViewer          ui/debug_viewer.py + ui/overlay.py   hilo de la interfaz
@@ -231,6 +306,17 @@ Nunca se guardan ni se transmiten imágenes.
 | FPS bajos | Mejora la iluminación; cierra apps que usen mucha CPU. La resolución por defecto es 640×480. |
 | La cámara tarda en abrir | Se usa DirectShow, que suele ser el backend más rápido. Si una cámara solo funciona con MSMF, avísanos para hacerlo configurable. |
 | Mano detectada como la contraria | Verifica que no uses `--no-mirror` con una cámara que ya espeja la imagen. |
+
+## Validación manual del Sprint 3
+
+- [ ] En modo observación, los gestos aparecen como "observación" y no pasa nada.
+- [ ] Con "Activar acciones" y palma abierta, el control aparece ARMADO.
+- [ ] Pulgar arriba / abajo sube y baja el volumen de Windows.
+- [ ] Pellizco + giro funciona como perilla de volumen, sin hacer clic.
+- [ ] Dos dedos y los desplazamientos cambian de pestaña en el navegador.
+- [ ] Ondeamiento cambia de aplicación (Alt+Tab).
+- [ ] El puño desarma y "Detener acciones" vuelve a observación.
+- [ ] Cambiar de perfil en el visor cambia lo que hace cada gesto.
 
 ## Validación manual del Sprint 2 (webcam real)
 

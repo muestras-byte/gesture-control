@@ -1,0 +1,87 @@
+{
+  "id": "default",
+  "name": "Default",
+  "description": "Navegación y acciones básicas",
+  "mappings": {
+    "open_palm": {
+      "action": "arm_control",
+      "params": {},
+      "enabled": true
+    },
+    "fist": {
+      "action": "disarm_control",
+      "params": {},
+      "enabled": true
+    },
+    "pinch": {
+      "action": "left_click",
+      "params": {},
+      "enabled": true
+    },
+    "double_pinch": {
+      "action": "double_click",
+      "params": {},
+      "enabled": true
+    },
+    "two_fingers": {
+      "action": "next_tab",
+      "params": {},
+      "enabled": true
+    },
+    "thumb_up": {
+      "action": "volume_up",
+      "params": {
+        "step": 5
+      },
+      "enabled": true
+    },
+    "thumb_down": {
+      "action": "volume_down",
+      "params": {
+        "step": 5
+      },
+      "enabled": true
+    },
+    "index_pointing": {
+      "action": "none",
+      "params": {},
+      "enabled": true
+    },
+    "swipe_left": {
+      "action": "prev_tab",
+      "params": {},
+      "enabled": true
+    },
+    "swipe_right": {
+      "action": "next_tab",
+      "params": {},
+      "enabled": true
+    },
+    "move_up": {
+      "action": "scroll_up",
+      "params": {
+        "amount": 5
+      },
+      "enabled": true
+    },
+    "move_down": {
+      "action": "scroll_down",
+      "params": {
+        "amount": 5
+      },
+      "enabled": true
+    },
+    "wave": {
+      "action": "alt_tab",
+      "params": {},
+      "enabled": true
+    },
+    "knob_rotate": {
+      "action": "volume_knob",
+      "params": {
+        "step": 2
+      },
+      "enabled": true
+    }
+  }
+}

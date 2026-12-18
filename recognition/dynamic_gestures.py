@@ -136,3 +136,94 @@ class DynamicGestureRecognizer:
             return None
         conf = _clamp01(0.6 + 0.1 * (reversals - p.wave_min_reversals) + 0.3 * (openness - 0.5) * 2)
         return DynamicDetection("wave", round(min(conf, 1.0), 4), float(t[-1] - start_t))
+
+
+# ----------------------------------------------------------------- perilla
+def wrap_deg(a: float) -> float:
+    """Normaliza un ángulo a (-180, 180]."""
+    a = (a + 180.0) % 360.0 - 180.0
+    return 180.0 if a == -180.0 else a
+
+
+@dataclass(frozen=True)
+class KnobParams:
+    enter_closeness: float = 0.6   # pellizco para empezar
+    exit_closeness: float = 0.35   # pellizco para soltar (histéresis)
+    min_index_reach: float = 0.5
+    release_ms: float = 150.0
+    deadband_deg: float = 15.0     # giro mínimo para entrar en modo perilla
+    tick_deg: float = 8.0          # grados por paso
+
+
+@dataclass(frozen=True)
+class KnobUpdate:
+    pinching: bool
+    active: bool        # el giro superó la zona muerta: es una perilla, no un clic
+    started: bool       # se activó en este fotograma
+    ticks: int          # pasos en este fotograma: + sentido horario del usuario, - antihorario
+    angle_deg: float    # giro acumulado desde que empezó el pellizco
+
+
+class KnobTracker:
+    """Pellizco sostenido + giro de la mano = perilla.
+
+    El ángulo es el de la recta muñeca -> base del dedo medio, en coordenadas
+    orientadas al usuario (x hacia su derecha, y hacia abajo). Así, girar la
+    mano en sentido horario visto por el usuario (hacia su derecha) aumenta
+    el ángulo y produce pasos positivos.
+    """
+
+    def __init__(self, params: KnobParams | None = None) -> None:
+        self.p = params or KnobParams()
+        self.reset()
+
+    def reset(self) -> None:
+        self.pinching = False
+        self.active = False
+        self._start = 0.0
+        self._anchor = 0.0
+        self._last = 0.0
+        self._low_since: float | None = None
+
+    def update(self, closeness: float, index_reach: float, angle_deg: float,
+               now_ms: float) -> KnobUpdate:
+        p = self.p
+        started = False
+        ticks = 0
+        if not self.pinching:
+            if closeness >= p.enter_closeness and index_reach >= p.min_index_reach:
+                self.pinching = True
+                self.active = False
+                self._start = self._anchor = self._last = angle_deg
+                self._low_since = None
+        else:
+            if closeness < p.exit_closeness:
+                if self._low_since is None:
+                    self._low_since = now_ms
+                elif now_ms - self._low_since >= p.release_ms:
+                    self.reset()
+                    return KnobUpdate(False, False, False, 0, 0.0)
+            else:
+                self._low_since = None
+
+        if self.pinching:
+            # Desenrollar el ángulo para que cruzar ±180° no produzca saltos.
+            angle = self._last + wrap_deg(angle_deg - self._last)
+            self._last = angle
+            if not self.active and abs(angle - self._start) >= p.deadband_deg:
+                self.active = True
+                started = True
+                self._anchor = angle
+            elif self.active:
+                steps = int((angle - self._anchor) / p.tick_deg)
+                if steps:
+                    ticks = steps
+                    self._anchor += steps * p.tick_deg
+        return KnobUpdate(self.pinching, self.active, started, ticks, self._last - self._start)
+
+
+def hand_roll_deg(points_xy: np.ndarray, mirrored: bool = True) -> float:
+    """Ángulo (grados) de la recta muñeca -> MCP del medio, orientado al usuario."""
+    v = points_xy[9] - points_xy[0]
+    x = float(v[0]) if mirrored else -float(v[0])
+    return float(np.degrees(np.arctan2(float(v[1]), x)))

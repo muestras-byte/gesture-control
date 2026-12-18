@@ -1,0 +1,77 @@
+{
+  "id": "presentation",
+  "name": "Presentation",
+  "description": "Control de diapositivas",
+  "mappings": {
+    "open_palm": {
+      "action": "arm_control",
+      "params": {},
+      "enabled": true
+    },
+    "fist": {
+      "action": "disarm_control",
+      "params": {},
+      "enabled": true
+    },
+    "pinch": {
+      "action": "next_slide",
+      "params": {},
+      "enabled": true
+    },
+    "double_pinch": {
+      "action": "prev_slide",
+      "params": {},
+      "enabled": true
+    },
+    "two_fingers": {
+      "action": "start_presentation",
+      "params": {},
+      "enabled": true
+    },
+    "thumb_up": {
+      "action": "none",
+      "params": {},
+      "enabled": true
+    },
+    "thumb_down": {
+      "action": "end_presentation",
+      "params": {},
+      "enabled": true
+    },
+    "index_pointing": {
+      "action": "none",
+      "params": {},
+      "enabled": true
+    },
+    "swipe_left": {
+      "action": "next_slide",
+      "params": {},
+      "enabled": true
+    },
+    "swipe_right": {
+      "action": "prev_slide",
+      "params": {},
+      "enabled": true
+    },
+    "move_up": {
+      "action": "none",
+      "params": {},
+      "enabled": true
+    },
+    "move_down": {
+      "action": "none",
+      "params": {},
+      "enabled": true
+    },
+    "wave": {
+      "action": "none",
+      "params": {},
+      "enabled": true
+    },
+    "knob_rotate": {
+      "action": "none",
+      "params": {},
+      "enabled": true
+    }
+  }
+}

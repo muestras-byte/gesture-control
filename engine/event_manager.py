@@ -23,9 +23,10 @@ class GestureEvent:
     confidence: float
     hand: str               # "right" | "left" | "unknown"
     duration_ms: float
-    kind: str               # "static" | "dynamic"
+    kind: str               # "static" | "dynamic" | "continuous"
     timestamp: float        # time.time() del evento
     event: str = "gesture_detected"
+    value: float = 0.0      # gestos continuos: pasos de la perilla (+ derecha, - izquierda)
 
     def to_dict(self) -> dict:
         d = asdict(self)

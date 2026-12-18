@@ -27,16 +27,18 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
 
-from app.application import build_engine, build_processor
+from app.application import build_engine, build_processor, build_router
 from app.settings import Settings, load_gesture_config
 from perception.camera_manager import CameraError, list_cameras
 from perception.frame_processor import FrameProcessor, FrameResult
 from perception.hand_tracker import ModelNotFoundError
+from engine.action_router import MODE_ACTIVE, MODE_OBSERVE, ActionRouter, ExecutionRecord
 from engine.event_manager import GestureEvent
 from engine.gesture_engine import EngineSnapshot, GestureEngine
 from perception.landmark_processor import NUM_LANDMARKS, TrackingStatus
@@ -75,25 +77,29 @@ class _Bridge(QObject):
     result_ready = Signal()
     error = Signal(str)
     cameras_found = Signal(list)
+    action_record = Signal(object)
 
 
 class DebugViewer(QMainWindow):
     def __init__(self, settings: Settings) -> None:
         super().__init__()
         self.settings = settings
-        self.setWindowTitle("Gesture Control · Visor de desarrollo (Sprint 2)")
-        self.resize(1100, 780)
+        self.setWindowTitle("Gesture Control · Visor de desarrollo (Sprint 3)")
+        self.resize(1150, 760)
         self.setStyleSheet(_STYLE)
 
         self._bridge = _Bridge()
         self._bridge.result_ready.connect(self._render_latest, Qt.QueuedConnection)
         self._bridge.error.connect(self._on_error, Qt.QueuedConnection)
         self._bridge.cameras_found.connect(self._on_cameras_found, Qt.QueuedConnection)
+        self._bridge.action_record.connect(self._on_action_record, Qt.QueuedConnection)
 
         self._latest: Optional[tuple[FrameResult, EngineSnapshot, list[GestureEvent]]] = None
         self._gesture_config = load_gesture_config()
         self._engine: Optional[GestureEngine] = None
         self._score_logger = None
+        self.router: ActionRouter = build_router(settings)
+        self.router.add_listener(self._bridge.action_record.emit)
         if settings.diagnostics_path is not None:
             from app.diagnostics import ScoreLogger
 
@@ -173,6 +179,32 @@ class DebugViewer(QMainWindow):
         gf.addRow("Último gesto:", self.lbl_last)
         gf.addRow("Reconocidos / rechazados:", self.lbl_counts)
 
+        self.profile_combo = QComboBox()
+        for p in self.router.profiles.list():
+            self.profile_combo.addItem(p.name, p.profile_id)
+        self.profile_combo.setCurrentIndex(
+            max(self.profile_combo.findData(self.router.profiles.active_id), 0)
+        )
+        self.profile_combo.currentIndexChanged.connect(self._on_profile_changed)
+        self.mode_btn = QPushButton()
+        self.mode_btn.setCheckable(True)
+        self.mode_btn.toggled.connect(self._on_mode_toggled)
+        self.stop_all_btn = QPushButton("Detener acciones")
+        self.stop_all_btn.clicked.connect(lambda: self.router.emergency_stop("botón de la interfaz"))
+        self.lbl_control = QLabel("-")
+        self.lbl_action = QLabel("-")
+        self.lbl_action.setWordWrap(True)
+        actions_box = QGroupBox("Acciones")
+        af = QFormLayout(actions_box)
+        af.addRow("Perfil:", self.profile_combo)
+        mode_row = QHBoxLayout()
+        mode_row.addWidget(self.mode_btn, 1)
+        mode_row.addWidget(self.stop_all_btn)
+        af.addRow(mode_row)
+        af.addRow("Control:", self.lbl_control)
+        af.addRow("Última acción:", self.lbl_action)
+        self._sync_mode_button()
+
         self.activity = QListWidget()
         self.activity.setMaximumHeight(120)
         activity_box = QGroupBox("Actividad reciente")
@@ -183,15 +215,21 @@ class DebugViewer(QMainWindow):
         side.addWidget(status_box)
         side.addWidget(hand_box)
         side.addWidget(gesture_box)
+        side.addWidget(actions_box)
         side.addWidget(activity_box)
         side.addStretch(1)
         side_widget = QWidget()
         side_widget.setLayout(side)
-        side_widget.setFixedWidth(360)
+        side_scroll = QScrollArea()
+        side_scroll.setWidget(side_widget)
+        side_scroll.setWidgetResizable(True)
+        side_scroll.setFrameShape(QScrollArea.NoFrame)
+        side_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        side_scroll.setFixedWidth(410)
 
         root = QHBoxLayout()
         root.addWidget(self.video, 1)
-        root.addWidget(side_widget)
+        root.addWidget(side_scroll)
         central = QWidget()
         central.setLayout(root)
         self.setCentralWidget(central)
@@ -255,6 +293,7 @@ class DebugViewer(QMainWindow):
             return
         self.settings.camera.index = int(index)
         self._engine = build_engine(self.settings, self._gesture_config)
+        self._engine.events.subscribe(self.router.on_event)
         self._processor = build_processor(
             self.settings, on_result=self._on_result, on_error=self._bridge.error.emit
         )
@@ -278,6 +317,8 @@ class DebugViewer(QMainWindow):
 
     def closeEvent(self, event: QCloseEvent) -> None:
         self.stop()
+        self.router.emergency_stop("cierre de la aplicación")
+        self.router.close()
         if self._score_logger is not None:
             self._score_logger.close()
             self._score_logger = None
@@ -338,6 +379,7 @@ class DebugViewer(QMainWindow):
             for lbl in (self.lbl_hand, self.lbl_landmarks, self.lbl_wrist, self.lbl_duration):
                 lbl.setText("-")
         self._render_gestures(snap, events)
+        self._render_control()
 
     def _gesture_name(self, gesture_id: Optional[str]) -> str:
         if gesture_id is None:
@@ -378,6 +420,53 @@ class DebugViewer(QMainWindow):
             )
             while self.activity.count() > 30:
                 self.activity.takeItem(self.activity.count() - 1)
+
+    # ------------------------------------------------------------ acciones
+    def _sync_mode_button(self) -> None:
+        active = self.router.mode == MODE_ACTIVE
+        self.mode_btn.blockSignals(True)
+        self.mode_btn.setChecked(active)
+        self.mode_btn.blockSignals(False)
+        self.mode_btn.setText("Acciones ACTIVAS" if active else "Activar acciones")
+        self.mode_btn.setToolTip("Clic para volver a modo observación" if active
+                                 else "En observación no se ejecuta nada")
+        self.mode_btn.setStyleSheet(
+            "background:#fce8e6; color:#c5221f; font-weight:600;" if active else ""
+        )
+        self._render_control()
+
+    def _render_control(self) -> None:
+        if self.router.mode != MODE_ACTIVE:
+            self.lbl_control.setText("<span style='color:#5f6368'>Observación: no se ejecuta nada</span>")
+        elif self.router.armed:
+            self.lbl_control.setText("<b style='color:#c5221f'>● ARMADO</b> · puño para desarmar")
+        else:
+            self.lbl_control.setText("<b style='color:#1a73e8'>Desarmado</b> · palma abierta para armar")
+
+    @Slot(bool)
+    def _on_mode_toggled(self, checked: bool) -> None:
+        self.router.set_mode(MODE_ACTIVE if checked else MODE_OBSERVE)
+        self._sync_mode_button()
+
+    @Slot(int)
+    def _on_profile_changed(self, index: int) -> None:
+        pid = self.profile_combo.itemData(index)
+        if pid:
+            self.router.profiles.set_active(pid)
+
+    @Slot(object)
+    def _on_action_record(self, rec: ExecutionRecord) -> None:
+        action = self.router.registry.get(rec.action_id)
+        name = action.name if action else rec.action_id
+        status = {
+            "executed": "ejecutada", "failed": "falló", "observed": "observación",
+            "locked": "bloqueada", "rate_limited": "limitada", "unmapped": "sin acción",
+            "disabled": "desactivada", "control": "control",
+        }.get(rec.status, rec.status)
+        self.lbl_action.setText(f"<b>{name}</b> · {status} · {rec.message}")
+        stamp = datetime.fromtimestamp(rec.timestamp).strftime("%H:%M:%S")
+        self.activity.insertItem(0, f"{stamp}    → {name}: {status}")
+        self._sync_mode_button()
 
     @Slot(str)
     def _on_error(self, message: str) -> None:

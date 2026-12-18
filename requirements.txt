@@ -1,7 +1,6 @@
-# Gesture Control - dependencias del Sprint 1 (captura y visión artificial).
+# Gesture Control - dependencias.
 # Versiones fijadas y verificadas con Python 3.11 y 3.12.
-# Las dependencias de sprints posteriores (PyAutoGUI, pycaw, comtypes, pywin32,
-# PyInstaller) se agregarán en el sprint que las necesite.
+# PyInstaller se agregará en el Sprint 4 (empaquetado).
 
 mediapipe==1.4.0
 # MediaPipe ya depende de opencv-contrib-python; se fija aquí la versión.
@@ -13,3 +12,11 @@ numpy==2.4.6; python_version < "3.12"
 # Solo QtCore/QtGui/QtWidgets: PySide6-Essentials evita descargar WebEngine y demás add-ons.
 PySide6-Essentials==6.12.1
 pytest==9.2.0
+
+# Sprint 3: control de Windows (solo se instalan en Windows).
+PyAutoGUI==0.9.54; sys_platform == "win32"
+pycaw==20260927; sys_platform == "win32"
+comtypes==1.5.0; sys_platform == "win32"
+pywin32==312; sys_platform == "win32"
+# Brillo de pantalla (portátiles y monitores externos con DDC/CI).
+screen-brightness-control==0.27.2; sys_platform == "win32"

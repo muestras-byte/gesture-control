@@ -6,7 +6,9 @@
     "grace_ms": 120,
     "release_ms": 150,
     "global_cooldown_ms": 300,
-    "double_pinch_window_ms": 700
+    "double_pinch_window_ms": 700,
+    "knob_deadband_deg": 15,
+    "knob_tick_deg": 8
   },
   "dynamic": {
     "swipe_min_distance": 0.25,
@@ -33,6 +35,7 @@
     "swipe_right":    {"name": "Desplazamiento a la derecha",   "type": "dynamic", "enabled": true, "min_confidence": 0.6, "stability_ms": 0, "cooldown_ms": 600},
     "move_up":        {"name": "Movimiento hacia arriba",       "type": "dynamic", "enabled": true, "min_confidence": 0.6, "stability_ms": 0, "cooldown_ms": 500},
     "move_down":      {"name": "Movimiento hacia abajo",        "type": "dynamic", "enabled": true, "min_confidence": 0.6, "stability_ms": 0, "cooldown_ms": 500},
-    "wave":           {"name": "Ondeamiento de mano",           "type": "dynamic", "enabled": true, "min_confidence": 0.6, "stability_ms": 0, "cooldown_ms": 1500}
+    "wave":           {"name": "Ondeamiento de mano",           "type": "dynamic", "enabled": true, "min_confidence": 0.6, "stability_ms": 0, "cooldown_ms": 1500},
+    "knob_rotate":    {"name": "Perilla (pellizco y giro)",     "type": "continuous", "enabled": true, "min_confidence": 0.0, "stability_ms": 0, "cooldown_ms": 0}
   }
 }

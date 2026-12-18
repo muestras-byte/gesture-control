@@ -21,7 +21,12 @@ from app.settings import GestureConfig
 from engine.cooldown_manager import CooldownManager
 from engine.event_manager import EventManager, GestureEvent
 from perception.landmark_processor import HandLandmarks
-from recognition.dynamic_gestures import DynamicGestureRecognizer, DynamicParams
+from recognition.dynamic_gestures import (
+    DynamicGestureRecognizer,
+    DynamicParams,
+    KnobParams,
+    KnobTracker,
+)
 from recognition.gesture_classifier import FrameClassification, GestureClassifier
 from recognition.gesture_states import GestureState, GestureStateMachine, RejectReason
 from recognition.static_gestures import StaticGestureRecognizer
@@ -97,6 +102,10 @@ class GestureEngine:
         )
         self.cooldown = CooldownManager(float(e.get("global_cooldown_ms", 300)))
         self.double_pinch_window_ms = float(e.get("double_pinch_window_ms", 700))
+        self.knob = KnobTracker(KnobParams(
+            deadband_deg=float(e.get("knob_deadband_deg", 15)),
+            tick_deg=float(e.get("knob_tick_deg", 8)),
+        ))
         self.stats = EngineStats()
         self.last_event: Optional[GestureEvent] = None
         self._pending_pinch: Optional[_PendingPinch] = None
@@ -111,6 +120,7 @@ class GestureEngine:
         self.machine.reset()
         self.classifier.reset_motion()
         self.cooldown.reset()
+        self.knob.reset()
         self._pending_pinch = None
         self._issue = None
         self._handedness = None
@@ -127,6 +137,7 @@ class GestureEngine:
             if not hands:
                 self.machine.hand_lost()
                 self.classifier.reset_motion()
+                self.knob.reset()
                 self._issue = None
                 self._handedness = None
                 self._last = None
@@ -147,6 +158,8 @@ class GestureEngine:
                 self._last_still_static = cls.static.gesture_id
             label = hand.handedness.lower() if hand.handedness else "unknown"
 
+            if self._handle_knob(cls, label, now_ms, emitted):
+                return emitted
             if self._handle_dynamic(cls, label, now_ms, emitted):
                 return emitted
             self._handle_static(cls, label, now_ms, emitted)
@@ -191,6 +204,25 @@ class GestureEngine:
         if self._issue != key:
             self.stats.rejected_by_reason[reason.value] += 1
             self._issue = key
+
+    def _handle_knob(self, cls: FrameClassification, hand: str, now: float,
+                     emitted: list[GestureEvent]) -> bool:
+        """Pellizco sostenido + giro. Devuelve True si el fotograma es de perilla."""
+        if not self.config.is_enabled("knob_rotate"):
+            return False
+        f = cls.features
+        k = self.knob.update(f.pinch_closeness, f.index_reach, cls.roll_deg, now)
+        if not k.active:
+            return False
+        if k.started:
+            # Era una perilla, no un clic: cancelar el pellizco pendiente.
+            self._pending_pinch = None
+            self.machine.latch("pinch", now)
+            self.classifier.reset_motion()
+        self.machine.state = GestureState.CONFIRMED
+        if k.ticks:
+            self._emit("knob_rotate", 1.0, 0.0, "continuous", hand, now, emitted, value=k.ticks)
+        return True
 
     def _handle_dynamic(self, cls: FrameClassification, hand: str, now: float,
                         emitted: list[GestureEvent]) -> bool:
@@ -263,14 +295,25 @@ class GestureEngine:
     def _flush_pending_pinch(self, now: float, emitted: list[GestureEvent],
                              force: bool = False) -> None:
         p = self._pending_pinch
-        if p is None or (not force and now - p.t_ms <= self.double_pinch_window_ms):
+        if p is None:
+            return
+        # El clic se emite al soltar el pellizco (así un giro posterior lo cancela).
+        if not force and (now - p.t_ms <= self.double_pinch_window_ms or self.knob.pinching):
             return
         self._pending_pinch = None
         if self.config.is_enabled("pinch"):
             self._emit("pinch", p.confidence, p.duration_ms, "static", p.hand, now, emitted)
 
     def _emit(self, gesture_id: str, conf: float, dur: float, kind: str, hand: str,
-              now: float, emitted: list[GestureEvent]) -> None:
+              now: float, emitted: list[GestureEvent], value: float = 0.0) -> None:
+        if kind == "continuous":
+            event = GestureEvent(gesture_id, float(conf), hand, float(dur), kind,
+                                 self._wall(), value=float(value))
+            self.stats.by_gesture[gesture_id] += 1
+            self.last_event = event
+            emitted.append(event)
+            self.events.publish(event)
+            return
         if gesture_id not in ("pinch", "double_pinch"):
             # Otro gesto confirmado: el pellizco pendiente ya no será doble.
             self._flush_pending_pinch(now, emitted, force=True)

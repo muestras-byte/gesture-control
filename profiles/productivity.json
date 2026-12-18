@@ -1,0 +1,88 @@
+{
+  "id": "productivity",
+  "name": "Productivity",
+  "description": "Pestañas, aplicaciones, scroll y atajos",
+  "mappings": {
+    "open_palm": {
+      "action": "arm_control",
+      "params": {},
+      "enabled": true
+    },
+    "fist": {
+      "action": "disarm_control",
+      "params": {},
+      "enabled": true
+    },
+    "pinch": {
+      "action": "left_click",
+      "params": {},
+      "enabled": true
+    },
+    "double_pinch": {
+      "action": "double_click",
+      "params": {},
+      "enabled": true
+    },
+    "two_fingers": {
+      "action": "hotkey",
+      "params": {
+        "keys": [
+          "ctrl",
+          "w"
+        ]
+      },
+      "enabled": true
+    },
+    "thumb_up": {
+      "action": "browser_forward",
+      "params": {},
+      "enabled": true
+    },
+    "thumb_down": {
+      "action": "browser_back",
+      "params": {},
+      "enabled": true
+    },
+    "index_pointing": {
+      "action": "none",
+      "params": {},
+      "enabled": true
+    },
+    "swipe_left": {
+      "action": "prev_tab",
+      "params": {},
+      "enabled": true
+    },
+    "swipe_right": {
+      "action": "next_tab",
+      "params": {},
+      "enabled": true
+    },
+    "move_up": {
+      "action": "scroll_up",
+      "params": {
+        "amount": 8
+      },
+      "enabled": true
+    },
+    "move_down": {
+      "action": "scroll_down",
+      "params": {
+        "amount": 8
+      },
+      "enabled": true
+    },
+    "wave": {
+      "action": "alt_tab",
+      "params": {},
+      "enabled": true
+    },
+    "knob_rotate": {
+      "action": "brightness_knob",
+      "params": {
+        "step": 3
+      },
+      "enabled": true
+    }
+  }
+}
