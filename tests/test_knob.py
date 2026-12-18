@@ -100,3 +100,9 @@ def test_knob_disabled_means_plain_pinch():
     eng = engine("knob_rotate", "index_pointing")
     events, _ = run(eng, lambda t: pose("pinch", rotation_deg=min(60.0, t * 0.12)) if t < 600 else pose("index_pointing"), 1600)
     assert "knob_rotate" not in [e.gesture_id for e in events]
+
+
+def test_rotating_ok_sign_is_not_a_knob():
+    eng = engine()
+    events, _ = run(eng, lambda t: pose("ok_sign", rotation_deg=min(60.0, max(0.0, (t - 200) * 0.12))), 1200)
+    assert "knob_rotate" not in [e.gesture_id for e in events]

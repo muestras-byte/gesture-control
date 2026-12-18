@@ -211,7 +211,10 @@ class GestureEngine:
         if not self.config.is_enabled("knob_rotate"):
             return False
         f = cls.features
-        k = self.knob.update(f.pinch_closeness, f.index_reach, cls.roll_deg, now)
+        # Con medio, anular y meñique estirados es un OK, no un pellizco de perilla.
+        three_ext = min(f.extension["middle"], f.extension["ring"], f.extension["pinky"])
+        closeness = min(f.pinch_closeness, 1.0 - three_ext)
+        k = self.knob.update(closeness, f.index_reach, cls.roll_deg, now)
         if not k.active:
             return False
         if k.started:
