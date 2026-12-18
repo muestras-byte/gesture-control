@@ -148,10 +148,15 @@ def score_static_gestures(f: HandFeatures) -> dict[str, float]:
     not_pinching = 1.0 - f.pinch_closeness
     # Medio, anular y meñique: estirados en el OK, recogidos en el pellizco.
     three_extended = min(e["middle"], e["ring"], e["pinky"])
+    # Punta del pulgar tocando la punta del índice (lejos de la muñeca): pellizco, no puño.
+    # Con manos reales el índice queda totalmente doblado al pellizcar y sin esto el
+    # puño empataba con el pellizco (registros del Sprint 4).
+    tip_to_tip = min(f.pinch_closeness, f.index_reach)
 
     scores = {
         "open_palm": min(e["index"], e["middle"], e["ring"], e["pinky"], e["thumb"]),
-        "fist": min(four_curled, 1.0 - max(f.thumb_up, f.thumb_down) * e["thumb"]),
+        "fist": min(four_curled, 1.0 - max(f.thumb_up, f.thumb_down) * e["thumb"],
+                    1.0 - tip_to_tip),
         "pinch": min(f.pinch_closeness, f.index_reach, 1.0 - three_extended),
         "ok_sign": min(f.pinch_closeness, three_extended),
         "two_fingers": min(e["index"], e["middle"], f.curl("ring"), f.curl("pinky"), not_pinching),

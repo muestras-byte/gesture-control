@@ -264,6 +264,9 @@ class GestureEngine:
         else:
             self._issue = None
 
+        if seen == "fist" and self._pending_pinch is not None:
+            # Entre dos pellizcos la mano pasa por una forma de puño: no es un gesto.
+            seen = None
         cooling = self.cooldown.active(now) or (
             seen is not None and self.cooldown.active(now, seen)
         )

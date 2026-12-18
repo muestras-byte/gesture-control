@@ -144,6 +144,17 @@ def test_double_pinch():
     assert events[0].kind == "dynamic"
 
 
+def test_double_pinch_survives_fist_shape_between_pinches():
+    """Con manos reales, entre dos pellizcos la mano pasa por forma de puño."""
+    def fn(t):
+        if 0 <= t < 200 or 420 <= t < 600:
+            return pose("pinch")
+        return pose("fist")
+    sim = Sim(config(index_pointing={"enabled": False}))
+    events = sim.run(fn, 1000)
+    assert ids(events) == ["double_pinch"]
+
+
 def test_pinch_is_immediate_when_double_pinch_disabled():
     sim = Sim(config(double_pinch={"enabled": False}, index_pointing={"enabled": False}))
     events = sim.run(pinch_pattern((0, 250)), 300)

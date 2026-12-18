@@ -85,3 +85,18 @@ def test_scores_are_bounded():
     for g in STATIC_GESTURES:
         for v in score_static_gestures(compute_features(pose(g))).values():
             assert 0.0 <= v <= 1.0
+
+
+def test_real_pinch_with_index_fully_curled_is_not_fist():
+    """Valores medidos con la mano de Juan: al pellizcar el índice queda doblado."""
+    from recognition.static_gestures import HandFeatures, score_static_gestures
+
+    ext = {"index": 0.0, "middle": 0.0, "ring": 0.0, "pinky": 0.0, "thumb": 0.17}
+    pinch = HandFeatures(ext, pinch_closeness=1.0, index_reach=0.9, thumb_up=0.0,
+                         thumb_down=0.0, palm_size=1.0)
+    s = score_static_gestures(pinch)
+    assert s["pinch"] >= 0.9 and s["fist"] <= 0.1
+    fist = HandFeatures(dict(ext, thumb=0.2), pinch_closeness=0.1, index_reach=0.1,
+                        thumb_up=0.0, thumb_down=0.0, palm_size=1.0)
+    s = score_static_gestures(fist)
+    assert s["fist"] >= 0.8 and s["pinch"] <= 0.1
