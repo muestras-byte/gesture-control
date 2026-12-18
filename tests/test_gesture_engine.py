@@ -200,6 +200,21 @@ def test_wave():
     assert ids(events) == ["wave"]
 
 
+def test_wide_wave_is_not_split_into_swipes():
+    """Registros de Juan: al saludar con amplitud grande salían desplazamientos."""
+    sim = Sim(config(open_palm={"enabled": False}))
+    sim.hold("open_palm", 300)
+    events = sim.run(lambda t: pose("open_palm", center=(0.5 + 0.2 * math.sin(2 * math.pi * 1.5 * t / 1000), 0.55)), 1800)
+    assert ids(events) == ["wave"]
+
+
+def test_open_hand_swipe_waits_briefly_then_fires():
+    sim = Sim(config(open_palm={"enabled": False}))
+    sim.hold("open_palm", 300, center=(0.3, 0.55))
+    events = sim.run(moving("open_palm", 0.3, 0.75, 250), 1000)
+    assert ids(events) == ["swipe_right"]
+
+
 def test_unmirrored_camera_flips_swipe_direction():
     cfg = config(open_palm={"enabled": False})
     sim = Sim(cfg)

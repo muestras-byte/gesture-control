@@ -27,9 +27,9 @@ class DynamicParams:
     swipe_axis_ratio: float = 2.0         # eje principal >= ratio * eje secundario
     vertical_min_distance: float = 0.2
     # Ondeamiento.
-    wave_window_ms: float = 1500.0
+    wave_window_ms: float = 1800.0
     wave_min_amplitude: float = 0.05      # tramo mínimo entre dos inversiones
-    wave_max_amplitude: float = 0.3       # más grande que esto es un desplazamiento
+    wave_max_amplitude: float = 0.7       # más grande que esto es un desplazamiento
     wave_min_reversals: int = 3
     wave_min_open: float = 0.5            # extensión media mínima de los dedos
 

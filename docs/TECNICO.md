@@ -30,7 +30,14 @@ un gesto. La única unión es `GestureEvent` publicado por `EventManager`.
 - Cámara en formato MJPG (`CameraSettings.fourcc`), que da 30 FPS reales en la
   mayoría de webcams USB.
 - Tiempos de confirmación más cortos: estabilidad 200 ms, ventana de doble
-  pellizco 450 ms, paso de perilla 6°.
+  pellizco 650 ms, paso de perilla 6°.
+
+## Desplazamiento vs. ondeamiento
+
+Un desplazamiento horizontal con la mano abierta espera `open_swipe_hold_ms`
+(300 ms): si en ese tiempo la mano vuelve en sentido contrario es un saludo
+(wave) y no se emite ningún desplazamiento hasta que termine la ventana del
+ondeamiento. Con la mano en otra postura el desplazamiento sale de inmediato.
 
 ## Catálogo de acciones
 

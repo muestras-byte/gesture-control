@@ -22,6 +22,7 @@ from engine.cooldown_manager import CooldownManager
 from engine.event_manager import EventManager, GestureEvent
 from perception.landmark_processor import HandLandmarks
 from recognition.dynamic_gestures import (
+    DynamicDetection,
     DynamicGestureRecognizer,
     DynamicParams,
     KnobParams,
@@ -63,6 +64,18 @@ class EngineSnapshot:
     recognized: int
     rejected: int
     avg_ms: float
+
+
+@dataclass
+class _PendingSwipe:
+    detection: DynamicDetection
+    t_ms: float
+    hand: str
+    static_id: Optional[str]
+
+    @property
+    def direction(self) -> int:
+        return 1 if self.detection.gesture_id == "swipe_right" else -1
 
 
 @dataclass
@@ -109,6 +122,13 @@ class GestureEngine:
         self.stats = EngineStats()
         self.last_event: Optional[GestureEvent] = None
         self._pending_pinch: Optional[_PendingPinch] = None
+        # Un desplazamiento con la mano abierta espera un momento: si la mano
+        # vuelve en sentido contrario es un ondeamiento, no un desplazamiento.
+        self.swipe_hold_ms = float(e.get("open_swipe_hold_ms", 300))
+        self._wave_min_open = dyn_params.wave_min_open
+        self._wave_window_ms = dyn_params.wave_window_ms
+        self._pending_swipe: Optional[_PendingSwipe] = None
+        self._wave_until = 0.0
         self._issue: Optional[tuple[str, str]] = None
         self._handedness: Optional[str] = None
         self._last: Optional[FrameClassification] = None
@@ -122,6 +142,8 @@ class GestureEngine:
         self.cooldown.reset()
         self.knob.reset()
         self._pending_pinch = None
+        self._pending_swipe = None
+        self._wave_until = 0.0
         self._issue = None
         self._handedness = None
         self._last = None
@@ -134,6 +156,7 @@ class GestureEngine:
         emitted: list[GestureEvent] = []
         try:
             self._flush_pending_pinch(now_ms, emitted)
+            self._flush_pending_swipe(now_ms, emitted, force=not hands)
             if not hands:
                 self.machine.hand_lost()
                 self.classifier.reset_motion()
@@ -238,14 +261,52 @@ class GestureEngine:
         if d.confidence < g.min_confidence:
             self._count_issue(RejectReason.LOW_CONFIDENCE, d.gesture_id)
             return False
+        if d.gesture_id == "wave":
+            self._pending_swipe = None
+            # Si la persona sigue saludando, esos tramos tampoco son desplazamientos.
+            self._wave_until = now + self._wave_window_ms
+        elif (d.gesture_id in ("swipe_left", "swipe_right") and self.config.is_enabled("wave")
+              and cls.openness >= self._wave_min_open):
+            return self._hold_open_swipe(cls, d, hand, now)
         if self.cooldown.active(now, d.gesture_id):
             return False
+        self._emit_dynamic(d, hand, now, emitted, cls.static.gesture_id or self._last_still_static)
+        return True
+
+    def _emit_dynamic(self, d: DynamicDetection, hand: str, now: float,
+                      emitted: list[GestureEvent], static_id: Optional[str]) -> None:
         self._emit(d.gesture_id, d.confidence, d.duration_ms, "dynamic", hand, now, emitted)
         self.classifier.reset_motion()
         # La pose con la que se hizo el movimiento no se dispara al detenerse.
-        self.machine.latch(cls.static.gesture_id or self._last_still_static, now)
+        self.machine.latch(static_id, now)
         self.machine.state = GestureState.CONFIRMED
+
+    def _hold_open_swipe(self, cls: FrameClassification, d: DynamicDetection, hand: str,
+                         now: float) -> bool:
+        """Desplazamiento con mano abierta: esperar para distinguirlo del ondeamiento."""
+        self.machine.state = GestureState.CANDIDATE
+        if now < self._wave_until:
+            return True                      # ondeamiento en curso: no hay desplazamientos
+        p = self._pending_swipe
+        direction = 1 if d.gesture_id == "swipe_right" else -1
+        if p is not None:
+            if direction != p.direction:     # volvió en sentido contrario: es un saludo
+                self._pending_swipe = None
+                self._wave_until = now + self._wave_window_ms
+            return True
+        if self.cooldown.active(now, d.gesture_id):
+            return False
+        self._pending_swipe = _PendingSwipe(d, now, hand,
+                                            cls.static.gesture_id or self._last_still_static)
         return True
+
+    def _flush_pending_swipe(self, now: float, emitted: list[GestureEvent],
+                             force: bool = False) -> None:
+        p = self._pending_swipe
+        if p is None or (not force and now - p.t_ms < self.swipe_hold_ms):
+            return
+        self._pending_swipe = None
+        self._emit_dynamic(p.detection, p.hand, now, emitted, p.static_id)
 
     def _handle_static(self, cls: FrameClassification, hand: str, now: float,
                        emitted: list[GestureEvent]) -> None:
