@@ -35,6 +35,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check", action="store_true", help="verificar entorno y salir")
     parser.add_argument("--no-mirror", action="store_true", help="no espejar la imagen")
     parser.add_argument("--debug", action="store_true", help="registro detallado")
+    parser.add_argument("--log-scores", action="store_true",
+                        help="guardar puntuaciones de gestos por fotograma en data/diagnostics")
     args = parser.parse_args(argv)
 
     setup_logging(logging.DEBUG if args.debug else logging.INFO)
@@ -43,6 +45,14 @@ def main(argv: list[str] | None = None) -> int:
         settings.camera.index = args.camera
     if args.no_mirror:
         settings.tracking.mirror = False
+    if args.log_scores:
+        import time
+
+        from app.settings import PROJECT_ROOT
+
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        settings.diagnostics_path = PROJECT_ROOT / "data" / "diagnostics" / f"scores_{stamp}.jsonl"
+        print(f"Diagnóstico activado: {settings.diagnostics_path}")
 
     if args.list_cameras or args.check:
         cams = list_cameras(settings.camera.max_probe_index)

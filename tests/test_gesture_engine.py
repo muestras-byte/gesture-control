@@ -306,3 +306,18 @@ def test_session_report_summary(tmp_path):
     assert [e["gesture_id"] for e in events] == ["fist", "wave"]
     report = mod.summarize(mod.load_events(path, None), {"fist": 4})
     assert "50%" in report and "no esperados" in report
+
+
+def test_score_logger_writes_numbers_only(tmp_path):
+    from app.diagnostics import ScoreLogger
+
+    sim = Sim()
+    sim.hold("fist", 100)
+    path = tmp_path / "d" / "scores.jsonl"
+    logger = ScoreLogger(path)
+    logger.log([pose("fist")], 4 / 3, sim.engine)
+    logger.log([], 4 / 3, sim.engine)
+    logger.close()
+    rows = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
+    assert rows[0]["hand"] is True and rows[0]["scores"]["fist"] > 0.6
+    assert "ext" in rows[0] and rows[1]["hand"] is False

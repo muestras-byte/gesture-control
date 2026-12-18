@@ -155,6 +155,10 @@ class GestureEngine:
             self.stats.frames += 1
             self.stats.total_ms += (time.perf_counter() - t0) * 1000.0
 
+    @property
+    def last_classification(self) -> Optional[FrameClassification]:
+        return self._last
+
     def snapshot(self) -> EngineSnapshot:
         cls = self._last
         now = self._now_ms

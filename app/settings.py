@@ -72,6 +72,8 @@ class Settings:
     tracking: TrackingSettings = field(default_factory=TrackingSettings)
     # Cada cuántos segundos escribir una línea de rendimiento en el log.
     perf_log_interval_s: float = 5.0
+    # Si se define, se registran las puntuaciones de gestos de cada fotograma.
+    diagnostics_path: Path | None = None
 
 
 # ---------------------------------------------------------------- gestos (Sprint 2)

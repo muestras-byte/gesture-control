@@ -75,6 +75,7 @@ python main.py --list-cameras   # lista los índices de cámara disponibles
 python main.py --camera 1       # preselecciona otra cámara
 python main.py --no-mirror      # sin vista espejo
 python main.py --debug          # registro detallado
+python main.py --log-scores     # guarda las puntuaciones de gestos por fotograma en data\diagnostics
 ```
 
 En el visor: elige la cámara, pulsa **Iniciar** y muestra la mano. **Detener

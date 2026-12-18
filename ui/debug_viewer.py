@@ -93,6 +93,11 @@ class DebugViewer(QMainWindow):
         self._latest: Optional[tuple[FrameResult, EngineSnapshot, list[GestureEvent]]] = None
         self._gesture_config = load_gesture_config()
         self._engine: Optional[GestureEngine] = None
+        self._score_logger = None
+        if settings.diagnostics_path is not None:
+            from app.diagnostics import ScoreLogger
+
+            self._score_logger = ScoreLogger(settings.diagnostics_path)
         self._latest_lock = threading.Lock()
         self._processor: Optional[FrameProcessor] = None
 
@@ -273,6 +278,9 @@ class DebugViewer(QMainWindow):
 
     def closeEvent(self, event: QCloseEvent) -> None:
         self.stop()
+        if self._score_logger is not None:
+            self._score_logger.close()
+            self._score_logger = None
         event.accept()
 
     # --------------------------------------------------------- resultados
@@ -284,6 +292,8 @@ class DebugViewer(QMainWindow):
         h, w = result.image.shape[:2]
         events = engine.update(result.hands, (w, h), time.monotonic() * 1000.0)
         snapshot = engine.snapshot()
+        if self._score_logger is not None:
+            self._score_logger.log(result.hands, w / h, engine)
         with self._latest_lock:
             pending = self._latest is not None
             if pending:
