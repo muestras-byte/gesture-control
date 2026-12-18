@@ -6,7 +6,9 @@ falta Internet para usarlo.
 
 ## 1. Abrir la aplicación
 
-- Con el ejecutable: doble clic en `GestureControl.exe` (carpeta `dist\GestureControl`).
+- Como aplicación: la primera vez, doble clic en `crear_aplicacion.bat` (en la
+  carpeta del proyecto). Después ábrela desde el acceso directo **Gesture
+  Control** del Escritorio o del menú Inicio.
 - Desde el código: `python main.py` con el entorno virtual activado.
 
 La ventana abre con la **cámara apagada**. Aparece un icono azul con una mano

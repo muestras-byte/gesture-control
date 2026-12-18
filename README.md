@@ -100,6 +100,11 @@ el proceso. La cámara nunca se enciende sola.
 
 ### Crear el ejecutable de Windows
 
+Lo más simple: doble clic en **`crear_aplicacion.bat`**. Crea el ejecutable y
+los accesos directos "Gesture Control" en el Escritorio y el menú Inicio.
+
+A mano:
+
 ```powershell
 pip install -r requirements-build.txt
 pyinstaller gesture_control.spec --noconfirm
