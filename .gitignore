@@ -1,0 +1,23 @@
+# Entorno
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Modelo de MediaPipe: se descarga una vez con scripts/download_model.py
+assets/mediapipe/*.task
+
+# Datos locales y registros (en ejecución real van a %LOCALAPPDATA%\GestureControl)
+data/*
+!data/.gitkeep
+logs/*
+!logs/.gitkeep
+
+# Empaquetado
+build/
+dist/
+*.spec
+
+# IDE
+.vscode/
+.idea/
