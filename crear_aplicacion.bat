@@ -20,6 +20,17 @@ if not exist "assets\mediapipe\hand_landmarker.task" (
 )
 
 echo.
+echo Cerrando Gesture Control si estaba abierto...
+taskkill /IM GestureControl.exe /F >nul 2>&1
+timeout /t 2 /nobreak >nul
+if exist "dist\GestureControl" rd /s /q "dist\GestureControl"
+if exist "dist\GestureControl" (
+  echo [ERROR] No se pudo borrar la version anterior en dist\GestureControl.
+  echo Cierra las ventanas del Explorador abiertas en esa carpeta y vuelve a intentar.
+  goto :fin
+)
+
+echo.
 echo [1/3] Instalando dependencias de empaquetado...
 "%PY%" -m pip install -q -r requirements-build.txt || goto :error
 
@@ -41,7 +52,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
 echo.
 echo LISTO. Abre "Gesture Control" desde el Escritorio o el menu Inicio.
 echo Ejecutable: %CD%\dist\GestureControl\GestureControl.exe
-start "" "dist\GestureControl"
 goto :fin
 
 :error
